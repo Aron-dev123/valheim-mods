@@ -106,6 +106,10 @@ Biom-Karte von Planetos (Westeros, Essos, Sothoryos und die fernen Kontinente) a
   (z. B. „Eikthyrs Schlüssel“). Der öffnet die Schatzkammern aller Städte dieses Bioms und wird nicht
   verbraucht. Die alten Boss-Altäre entstehen nicht mehr; schon gebaute rufen keinen Boss mehr, und
   Vegvisir-Steine markieren stattdessen die nächste Stadt mit dem Boss. Im Log unter `[Bosse]`.
+  Nach dem Kill erscheint die Schatzkammer dieser Stadt als Pin „Schatzkammer …“ auf der Karte; wer
+  einen Boss-Schlüssel im Inventar hat, bekommt die Kammern aller Städte dieses Bioms markiert.
+  Besiegte Bosse merkt sich die Mod je Welt (`staedte_<Welt-ID>.txt.bosse`): Wird die Stadt neu gebaut,
+  kommt der Boss nicht wieder. In einer neuen Welt wacht in jeder Stadt wieder ein Boss.
 - **Die Mauer**: ein sehr hoher, schmaler Wall quer über Westeros (`MauerHoehe`, Standard 260 m),
   ohne Lücke von der West- bis zur Ostküste. Sie ist die Grenze: südlich Mountain, nördlich und
   oben Deep North. Auf der Mauer wächst nichts, es erscheinen keine Kreaturen und keine Locations.
@@ -132,8 +136,11 @@ Biom-Karte von Planetos (Westeros, Essos, Sothoryos und die fernen Kontinente) a
   Stadtausgängen und alle 1,5 km stehen Wegweiser (Pfosten mit Schildern: Ziel, Pfeil, Entfernung).
   In den Städten: gepflasterte oder erdige Hauptstraßen und Platz, Gassen zwischen den Häusern,
   Gärten mit Zaun und Baum, Marktstände mit Dach, Bäume, Holzstapel, Banner an den Burgen.
-- **Schatzkammer**: Der erste große Saal einer Stadt (ohne Saal der größte Bau des Wahrzeichens, sonst
-  das größte Haus) ist die Schatzkammer, verschlossen mit dem Schlüssel des Bosses. Darin stehen:
+- **Schatzkammer**: Der erste große Saal einer Stadt mit Tür ist die Schatzkammer, verschlossen mit dem
+  Schlüssel des Bosses; vor der Tür brennen zwei Feuerschalen. Ohne solchen Saal steht ein
+  **Schatzturm** da (großer, heiler Rundturm mit Tür, Boden und Leuchtfeuer oben): in Hüttendörfern in
+  der Mitte, in The Neck einer der drei Türme von Moat Cailin. In Ruinenstädten steht die Burg noch heil,
+  in Old Ghis die große Pyramide. Darin stehen:
   Truhen randvoll mit den Ressourcen des Bioms (Erze, Barren, Holz, Felle, Pflanzen, Saatgut,
   Edelsteine, Münzen …, meist zwei bis drei volle Stapel je Sorte), je eine Truhe für jedes frühere
   Biom und alle Werkbänke dieses Bioms und aller früheren, mit ihren Ausbauten (Werkbank, Schmiede,
@@ -141,8 +148,9 @@ Biom-Karte von Planetos (Westeros, Essos, Sothoryos und die fernen Kontinente) a
   nach dem Boss voll für das Biom ausrüsten. Weitere Säle der Stadt haben nur Truhen des Bioms und
   sind ebenso verschlossen. Im Tiefen Norden (kein Boss) bewachen starke Gegner die offene Kammer:
   fünf im Saal, zwei große vor dem Eingang, etwa zwei Drittel mit einem oder zwei Sternen.
-  Wird eine Stadt neu gebaut (`neu Stadt`), kommen Boss, Truhen und Werkbänke neu. Nach diesem Update
-  baut die Mod beim ersten Laden alle Städte einmal neu.
+  Wird eine Stadt neu gebaut (`neu Stadt`), kommen Truhen und Werkbänke neu, der Boss nur, wenn er
+  noch nicht besiegt war. Nach diesem Update baut die Mod beim ersten Laden die 13 Städte neu, deren
+  Schatzkammer sich geändert hat (Hüttendörfer, The Neck, Ruinenstädte, Old Ghis, Storm's End).
 - **Ruinen** haben keine Löcher: Die Bauteile sind stark beschädigt (Risse) und die Gebäude
   unterschiedlich hoch abgebrochen, ohne Dach. In normalen Städten zeigen einzelne Teile Altersspuren.
 - Die Biom-Karte (`Breitengrade/Planetos.biome.gz`) wird mit
@@ -180,6 +188,8 @@ Eigene Regeln für Charaktere mit bestimmten Namen (`Namen` in
 - **Balken mit Höchstlänge** (für alle Charaktere): Die Balken für Leben, Ausdauer und Eitr wachsen nur bis
   300 Punkte (`LebenBalkenMax`, `AusdauerBalkenMax`, `EitrBalkenMax`, 0 = normal). Darüber bleiben sie
   gleich lang und die Striche rücken enger zusammen.
+- **Gärfass** (für alle): Met und Tränke sind nach einem halben Spieltag fertig (`DauerTage`, 0 = normal).
+  Gilt auch für Fässer, die schon gären.
 - Konsolenbefehl `held`: Kills, Bonus, dauerhafte Boss-Kräfte und alle Skill-Level.
 
 ## Voraussetzungen

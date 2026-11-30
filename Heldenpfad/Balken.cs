@@ -20,6 +20,7 @@ namespace Heldenpfad
         {
             public readonly List<GuiBar> TiledBars = new List<GuiBar>();
             public readonly List<RectTransform> Overlays = new List<RectTransform>();
+            public readonly List<(Transform T, int Axis, Vector3 Orig)> Texts = new List<(Transform, int, Vector3)>();
             public readonly Dictionary<RectTransform, Vector2> OrigSize = new Dictionary<RectTransform, Vector2>();
             public float LastFactor = 1f, LastSize = -1f;
         }
@@ -48,6 +49,15 @@ namespace Heldenpfad
                 var rt = s_bar(bar);
                 if (rt != null && !Mathf.Approximately(rt.localScale.x, 1f / factor)) rt.localScale = new Vector3(1f / factor, 1f, 1f);
             }
+            // Zahlen und andere Nicht-Bilder im gestauchten Balken wieder auf normale Breite bringen.
+            // Der Text kann gedreht sein (der Lebensbalken steht senkrecht), daher die Achse, die längs zum Balken liegt.
+            foreach (var (t, axis, orig) in st.Texts)
+            {
+                if (t == null) continue;
+                var want = orig;
+                want[axis] *= factor;
+                if (t.localScale != want) t.localScale = want;
+            }
 
             if (Mathf.Approximately(factor, st.LastFactor) && Mathf.Approximately(size, st.LastSize)) return;
             st.LastFactor = factor;
@@ -72,8 +82,21 @@ namespace Heldenpfad
                 var rt = bar != null ? s_bar(bar) : null;
                 if (rt == null) continue;
                 barRoots.Add(rt);
+                bool tiled = false;
                 foreach (var img in rt.GetComponentsInChildren<Image>(true))
-                    if (img.type == Image.Type.Tiled) { st.TiledBars.Add(bar); break; }
+                    if (img.type == Image.Type.Tiled) { tiled = true; break; }
+                if (!tiled) continue;
+                st.TiledBars.Add(bar);
+                var found = new HashSet<Transform>();
+                foreach (var g in rt.GetComponentsInChildren<Graphic>(true))
+                    if (!(g is Image) && g.transform != rt) found.Add(g.transform);
+                foreach (var t in found)
+                    if (!UnderAny(t.parent, found))
+                    {
+                        var along = t.InverseTransformDirection(rt.TransformDirection(Vector3.right));
+                        int axis = Mathf.Abs(along.y) > Mathf.Abs(along.x) ? 1 : 0;
+                        st.Texts.Add((t, axis, t.localScale));
+                    }
             }
             foreach (var img in root.GetComponentsInChildren<Image>(true))
             {
@@ -84,7 +107,8 @@ namespace Heldenpfad
             }
 
             // Einmal ins Log, damit sich nachprüfen lässt, welche Bilder die Striche sind.
-            var sb = new StringBuilder($"Balken {label}: {st.TiledBars.Count} gekachelte Füllbalken, {st.Overlays.Count} gekachelte Überlagerungen");
+            var sb = new StringBuilder($"Balken {label}: {st.TiledBars.Count} gekachelte Füllbalken, {st.Overlays.Count} gekachelte Überlagerungen, {st.Texts.Count} Texte im Balken");
+            foreach (var x in st.Texts) sb.Append($"\n   Text {Path(x.T, root)} (Achse {(x.Axis == 0 ? "x" : "y")})");
             foreach (var img in root.GetComponentsInChildren<Image>(true))
                 sb.Append($"\n   {Path(img.transform, root)} [{img.type}, {(img.sprite ? img.sprite.name : "-")}, Pivot {img.rectTransform.pivot}]");
             Plugin.Log.LogInfo(sb.ToString());

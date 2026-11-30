@@ -203,11 +203,16 @@ namespace Breitengrade.Bau
                     Reserve(crypt, 9f);
                     break;
                 case "The Neck":
-                    // Moat Cailin: drei verfallene Türme
-                    foreach (var off in new[] { new Vector3(R * 0.55f, 0f, -R * 0.2f), new Vector3(R * 0.6f, 0f, R * 0.1f), new Vector3(R * 0.45f, 0f, R * 0.35f) })
+                    // Moat Cailin: drei Türme; zwei verfallen, im dritten (heil) liegt die Schatzkammer
                     {
-                        WithRuin(0.5f, () => RoundTower(c + off, 5f, 6, KitOf(Mat.Stone), false));
-                        Reserve(c + off, 7f);
+                        var offs = new[] { new Vector3(R * 0.55f, 0f, -R * 0.2f), new Vector3(R * 0.6f, 0f, R * 0.1f), new Vector3(R * 0.45f, 0f, R * 0.35f) };
+                        TreasureTower(c + offs[0], KitOf(Mat.Stone));
+                        for (int i = 1; i < offs.Length; i++)
+                        {
+                            var off = offs[i];
+                            WithRuin(0.5f, () => RoundTower(c + off, 5f, 6, KitOf(Mat.Stone), false));
+                            Reserve(c + off, 7f);
+                        }
                     }
                     break;
                 case "The Twins":

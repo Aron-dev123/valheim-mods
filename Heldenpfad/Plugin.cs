@@ -27,7 +27,7 @@ namespace Heldenpfad
         internal static ManualLogSource Log;
         internal static ConfigEntry<string> Names;
         internal static ConfigEntry<int> XpLevel;
-        internal static ConfigEntry<float> EffectMax, RegenHealth, RegenEitr, BarHealth, BarStamina, BarEitr;
+        internal static ConfigEntry<float> EffectMax, RegenHealth, RegenEitr, BarHealth, BarStamina, BarEitr, FermentDays;
         internal static ConfigEntry<bool> DamagePerLevel, Rested, NoDurability, NoWeight, PermanentPowers, StackPowers, KeepSkills;
         internal static readonly Dictionary<Heightmap.Biome, ConfigEntry<float>> Bonus = new Dictionary<Heightmap.Biome, ConfigEntry<float>>();
 
@@ -64,6 +64,9 @@ namespace Heldenpfad
                 "Wie LebenBalkenMax, für den Ausdauerbalken (gleicher Wert = gleich lange Balken).");
             BarEitr = Config.Bind("Anzeige", "EitrBalkenMax", 300f,
                 "Wie LebenBalkenMax, für den Eitr-Balken.");
+
+            FermentDays = Config.Bind("Gaerfass", "DauerTage", 0.5f,
+                "So viele Spieltage braucht ein Gärfass für Met und Tränke (normales Spiel: etwa 1,3). Gilt für alle Gärfässer, 0 = normal.");
 
             void B(Heightmap.Biome b, string key, float v) =>
                 Bonus[b] = Config.Bind("Bonus pro Kill", key, v, $"Dauerhaft +Leben, +Ausdauer und +Eitr pro Gegner-Kill in {key}.");

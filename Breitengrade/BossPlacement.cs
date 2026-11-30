@@ -196,6 +196,13 @@ namespace Breitengrade
             var pos = __instance.transform.position + Vector3.up * 1.5f;
             UnityEngine.Object.Instantiate(key, pos, Quaternion.identity);
             Plugin.Log.LogInfo($"[Bosse] {__instance.m_name} hat {key.name} fallen lassen bei ({pos.x:0}, {pos.z:0}).");
+            // besiegt merken (kommt beim Neubau der Stadt nicht wieder) und die Schatzkammer auf die Karte
+            var boss = BossPlacement.Bosses.FirstOrDefault(b => b.Key == key.name);
+            var city = boss != null ? BossPlacement.NearestCity(boss.Biome, pos) : null;
+            if (city == null) return;
+            BossProgress.MarkDefeated(city.Name);
+            try { Patch_TreasurePins.Pin(boss, city.Name); }
+            catch (Exception e) { Plugin.Log.LogWarning($"[Bosse] Schatzkammer-Pin {city.Name}: {e.Message}"); }
         }
     }
 
@@ -253,6 +260,101 @@ namespace Breitengrade
                 Minimap.instance.DiscoverLocation(new Vector3(cities[i].X, cities[i].H, cities[i].Z), (Minimap.PinType)pinType, pinName, showMap && i == 0);
             Plugin.Log.LogInfo($"[Bosse] Vegvisir {name}: {string.Join(", ", cities.Select(c => c.Name))}");
             return false;
+        }
+    }
+}
+
+namespace Breitengrade
+{
+    /// <summary>
+    /// Wer einen Boss-Schlüssel trägt, bekommt die Schatzkammern dieses Bosses auf der Karte markiert
+    /// (Pin an der Tür, eine pro Stadt). Prüft alle paar Sekunden; jeder Schlüssel nur einmal pro Sitzung.
+    /// </summary>
+    [HarmonyPatch(typeof(Player), "Update")]
+    static class Patch_TreasurePins
+    {
+        static readonly AccessTools.FieldRef<ZDOMan, Dictionary<ZDOID, ZDO>> s_objects =
+            AccessTools.FieldRefAccess<ZDOMan, Dictionary<ZDOID, ZDO>>("m_objectsByID");
+        static readonly HashSet<string> s_done = new HashSet<string>();
+        static float s_timer;
+
+        static void Postfix(Player __instance)
+        {
+            if (!Planetos.Enabled || __instance != Player.m_localPlayer || Minimap.instance == null || ZDOMan.instance == null) return;
+            if ((s_timer += Time.deltaTime) < 5f) return;
+            s_timer = 0f;
+            var inv = __instance.GetInventory();
+            foreach (var boss in BossPlacement.Bosses)
+            {
+                if (s_done.Contains(boss.Key)) continue;
+                var drop = BossPlacement.KeyPrefab(boss.Key)?.GetComponent<ItemDrop>();
+                if (drop == null || !inv.HaveItem(drop.m_itemData.m_shared.m_name)) continue;
+                s_done.Add(boss.Key);
+                try { Pin(boss); }
+                catch (Exception e) { Plugin.Log.LogWarning($"[Bosse] Schatzkammer-Pins für {boss.Name}: {e.Message}"); }
+            }
+        }
+
+        /// <summary>Pins an die Schatzkammer-Türen dieses Bosses (nur in einer Stadt, wenn angegeben).</summary>
+        internal static void Pin(BossPlacement.Boss boss, string onlyCity = null)
+        {
+            if (Minimap.instance == null || ZDOMan.instance == null) return;
+            // Türen mit dem Schloss dieses Schlüssels, je Stadt die erste
+            var perCity = new Dictionary<string, Vector3>();
+            foreach (var zdo in s_objects(ZDOMan.instance).Values)
+            {
+                if (zdo.GetString(BossPlacement.LockTag) != boss.Key) continue;
+                var pos = zdo.GetPosition();
+                var city = CityBuilder.Plans.OrderBy(p => (p.X - pos.x) * (p.X - pos.x) + (p.Z - pos.z) * (p.Z - pos.z)).FirstOrDefault();
+                string name = city?.Name ?? "?";
+                if (onlyCity != null && name != onlyCity) continue;
+                if (!perCity.ContainsKey(name)) perCity[name] = pos;
+            }
+            foreach (var kv in perCity)
+                Minimap.instance.DiscoverLocation(kv.Value, Minimap.PinType.Boss, $"Schatzkammer {boss.Name}", false);
+            if (perCity.Count > 0)
+                Player.m_localPlayer?.Message(MessageHud.MessageType.Center,
+                    onlyCity != null ? $"Schatzkammer in {onlyCity} auf der Karte markiert" : $"Schatzkammer von {boss.Name} auf der Karte markiert");
+            Plugin.Log.LogInfo($"[Bosse] Schatzkammer-Pins für {boss.Name}: " +
+                (perCity.Count == 0 ? "keine Tür gefunden" : string.Join(", ", perCity.Select(kv => $"{kv.Key} ({kv.Value.x:0}, {kv.Value.z:0})"))));
+        }
+    }
+}
+
+namespace Breitengrade
+{
+    /// <summary>
+    /// Besiegte Stadt-Bosse je Welt (Datei neben den Stadtplänen). Beim Neubau einer Stadt kommt ein
+    /// besiegter Boss nicht wieder; in einer neuen Welt ist die Liste leer, dort wacht wieder jeder Boss.
+    /// Öffentlich, damit das Stadtbau-Modul es nutzen kann.
+    /// </summary>
+    public static class BossProgress
+    {
+        static HashSet<string> s_set;
+        static long s_world = long.MinValue;
+
+        static string FilePath() => CityBuilder.SaveFile() + ".bosse";
+
+        static HashSet<string> Set()
+        {
+            long uid = ZNet.instance != null ? ZNet.instance.GetWorldUID() : 0L;
+            if (s_set != null && uid == s_world) return s_set;
+            s_world = uid;
+            s_set = new HashSet<string>();
+            string f = FilePath();
+            if (System.IO.File.Exists(f))
+                foreach (var line in System.IO.File.ReadAllLines(f))
+                    if (!string.IsNullOrWhiteSpace(line)) s_set.Add(line.Trim());
+            return s_set;
+        }
+
+        public static bool IsDefeated(string city) => !string.IsNullOrEmpty(city) && Set().Contains(city);
+
+        public static void MarkDefeated(string city)
+        {
+            if (string.IsNullOrEmpty(city) || !Set().Add(city)) return;
+            System.IO.File.AppendAllText(FilePath(), city + System.Environment.NewLine);
+            Plugin.Log.LogInfo($"[Bosse] Boss in {city} besiegt (kommt beim Neubau nicht wieder).");
         }
     }
 }

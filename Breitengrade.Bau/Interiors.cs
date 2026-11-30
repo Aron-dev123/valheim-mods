@@ -83,16 +83,19 @@ namespace Breitengrade.Bau
         /// </summary>
         static void GreatHall(Vector3 c, float w, float d, float y, Kit k, HallKind kind)
         {
-            // der erste Saal der Stadt wird die Schatzkammer mit allen Werkbänken: ohne Tafeln in der Mitte
-            bool main = !s_dry && s_halls == 0;
+            // der erste abschließbare Saal der Stadt wird die Schatzkammer mit allen Werkbänken: ohne Tafeln in der Mitte.
+            // Säle ohne Tür (Ruinen, Türme ohne Tor) bleiben nur Säle, sonst läge der Schatz offen herum.
+            var wc = Tf(c);
+            var rec = s_dry ? null : s_bigBoxes.LastOrDefault(b => Flat(b.WC - wc).sqrMagnitude < 0.5f && Math.Abs(b.Y - y) < 0.6f);
+            bool lockable = rec != null && rec.Doors.Count > 0;
+            bool main = !s_dry && s_halls == 0 && lockable;
             s_vault = main;
             try { GreatHallInterior(c, w, d, y, k, kind); }
             finally { s_vault = false; }
-            if (s_dry) return;
+            if (s_dry || !lockable) return;
             s_halls++;
-            var wc = Tf(c);
-            var rec = s_bigBoxes.LastOrDefault(b => Flat(b.WC - wc).sqrMagnitude < 0.5f && Math.Abs(b.Y - y) < 0.6f);
-            Treasure(c, rec?.W ?? w, rec?.D ?? d, y + 0.05f, 0, main, rec, hall: s_ruin <= 0.25f && w >= 8f && d >= 8f ? kind : (HallKind?)null);
+            if (main) s_where = $"Saal ({rec.W:0}×{rec.D:0} m)";
+            Treasure(c, rec.W, rec.D, y + 0.05f, 0, main, rec, hall: s_ruin <= 0.25f && w >= 8f && d >= 8f ? kind : (HallKind?)null);
         }
 
         /// <summary>Innenraum der Schatzkammer: keine Tafeln, Pfeiler und Feuerreihen in der Mitte.</summary>

@@ -242,6 +242,8 @@ namespace Breitengrade.Bau
         public static int Build(CityBuilder.Plan plan)
         {
             s_occupied.Clear();
+            bool wasBuilt = HasOldParts(plan);
+            try { ForgetOldBoss(plan, wasBuilt); } catch (Exception e) { Plugin.Log.LogWarning($"[Bau] Boss {plan.Name}: {e.Message}"); }
             int cleared = ClearOld(plan);
             if (cleared > 0) Plugin.Log.LogInfo($"[Bau] {plan.Name}: {cleared} alte Bauteile entfernt.");
             s_count = 0;
@@ -299,6 +301,19 @@ namespace Breitengrade.Bau
         /// Entfernt alle von der Mod gebauten Teile im Stadtgebiet (auch in nicht geladenen Gebieten:
         /// Valheim löscht nur Objekte, die man besitzt, deshalb vorher den Besitz übernehmen).
         /// </summary>
+        static bool HasOldParts(CityBuilder.Plan p)
+        {
+            var dict = HarmonyLib.Traverse.Create(ZDOMan.instance).Field("m_objectsByID").GetValue<IDictionary<ZDOID, ZDO>>();
+            if (dict == null) return false;
+            float r = p.R + 25f;
+            return dict.Values.Any(z =>
+            {
+                var pos = z.GetPosition();
+                float dx = pos.x - p.X, dz = pos.z - p.Z;
+                return dx * dx + dz * dz < r * r && z.GetBool(MageTower.BuildMarker);
+            });
+        }
+
         static int ClearOld(CityBuilder.Plan p)
         {
             var dict = HarmonyLib.Traverse.Create(ZDOMan.instance).Field("m_objectsByID").GetValue<IDictionary<ZDOID, ZDO>>();
@@ -473,7 +488,7 @@ namespace Breitengrade.Bau
 
                 case Mark.Pyramid:
                     // Große Pyramide (in Meereen 800 Fuß hoch): viele Stufen, oben die Wohnkammer
-                    Pyramid(c, 52f, 11, keep, chamber: true);
+                    WithRuin(-1f, () => Pyramid(c, 52f, 11, keep, chamber: true)); // die große Pyramide steht (Schatzkammer im Sockel)
                     Reserve(c, 32f);
                     foreach (var (sx, sz) in Corners)
                     {
@@ -515,7 +530,7 @@ namespace Breitengrade.Bau
                     // ein gewaltiger runder Turm
                     // Storm's End: ein riesiger Trommelturm (die Mauer ist 30 m dick in den Büchern),
                     // innen ein Saal, außen eine runde Vormauer
-                    RoundTower(c, 13f, 8, keep, true);
+                    RoundTower(c, 13f, 8, keep, true, door: true);
                     GreatHall(c, 14f, 14f, c.y, keep, HallKind.Lord);
                     RingWall(c, 24f, 4, keep, keep, towers: true, gates: 1);
                     Reserve(c, 26f);
@@ -653,12 +668,15 @@ namespace Breitengrade.Bau
                     break;
 
                 case Mark.Ruins:
-                    Castle(c, 22f, 18f, keep, 3, true);
+                    // die Burg steht noch (Schatzkammer mit Tür), die Stadt drumherum ist verfallen
+                    WithRuin(-1f, () => Castle(c, 22f, 18f, keep, 3, true));
                     Reserve(c, 20f);
                     break;
 
                 case Mark.Huts:
                 case Mark.Stilts:
+                    // Schatzturm in der Mitte (The Neck: einer der Türme von Moat Cailin, siehe NamedExtras)
+                    if (s_plan == null || s_plan.Name != "The Neck") TreasureTower(c, keep);
                     break;
 
                 default:
@@ -745,13 +763,16 @@ namespace Breitengrade.Bau
         /// Runder Turm (Trommelturm): Mauerring aus ganzen Wandstücken, oben Plattform und Zinnen,
         /// unten eine Toröffnung nach Süden.
         /// </summary>
-        static void RoundTower(Vector3 c, float r, int levels, Kit k, bool beacon)
+        /// <param name="door">Tür im Süden (Holztür in der Öffnung), Boden innen und ein Raum für die Schatzkammer.</param>
+        static BoxRec RoundTower(Vector3 c, float r, int levels, Kit k, bool beacon, bool door = false)
         {
             var wall = k.Wall;
             int sides = Math.Max(6, (int)Math.Round(2f * Mathf.PI * r / wall.Width));
             r = wall.Width / (2f * Mathf.Sin(Mathf.PI / sides));
             int rows = RowsFor(k) * levels;
             if (s_ruin > 0.25f && rows > 1) rows = Math.Max(1, rows - s_rng.Next(rows / 2 + 1));
+            int gap = door ? 0 : sides * 3 / 4; // Öffnung: mit Tür nach Süden (dort erwartet der Saal die Tür)
+            BoxRec rec = null;
             for (int i = 0; i < sides; i++)
             {
                 float a0 = i * 2f * Mathf.PI / sides - Mathf.PI / 2f, a1 = (i + 1) * 2f * Mathf.PI / sides - Mathf.PI / 2f;
@@ -764,7 +785,7 @@ namespace Breitengrade.Bau
                 for (int row = 0; row < rows; row++)
                 {
                     // Toröffnung im südlichsten Stück, zwei Reihen hoch
-                    if (i == sides * 3 / 4 && row * wall.Height < 3.9f && r > 3f) continue;
+                    if (i == gap && row * wall.Height < 3.9f && r > 3f) continue;
                     Put(wall, new Vector3(mid.x, c.y + row * wall.Height, mid.z), yaw, (row + 1f) / rows);
                 }
                 // Zinnen
@@ -789,6 +810,42 @@ namespace Breitengrade.Bau
                         if (x * x + z * z < (r - 0.4f) * (r - 0.4f)) Put(k.Floor, new Vector3(c.x + x, top - k.Floor.Height + 0.05f, c.z + z), 0f, 1f);
             }
             if (beacon) Decor(new[] { "piece_brazierfloor02", "piece_brazierfloor01" }, new Vector3(c.x, top + 0.2f, c.z));
+            if (door && r > 3f)
+            {
+                // Boden innen (Oberkante knapp über dem Fuß des Turms)
+                if (k.Floor != null)
+                {
+                    float t = k.Floor.Width, fy = c.y + 0.05f - k.Floor.Height;
+                    for (float x = -r + t / 2f; x < r; x += t)
+                        for (float z = -r + t / 2f; z < r; z += t)
+                            if (x * x + z * z < (r - 0.3f) * (r - 0.3f)) Put(k.Floor, new Vector3(c.x + x, fy, c.z + z), 0f, 1f);
+                }
+                // Raum: das Quadrat im Kreis, Tür vorne (−z)
+                float half = (r - 0.7f) / Mathf.Sqrt(2f);
+                rec = RecordBox(c, 2f * half, 2f * half, c.y, 0);
+                float a0 = -Mathf.PI / 2f, a1 = 2f * Mathf.PI / sides - Mathf.PI / 2f;
+                var p0 = new Vector3(c.x + Mathf.Cos(a0) * r, c.y, c.z + Mathf.Sin(a0) * r);
+                var p1 = new Vector3(c.x + Mathf.Cos(a1) * r, c.y, c.z + Mathf.Sin(a1) * r);
+                var dir = Flat(p1 - p0).normalized;
+                s_curBox = rec;
+                DoorPiece((p0 + p1) / 2f, Mathf.Atan2(-dir.z, dir.x) * Mathf.Rad2Deg);
+                AddDoor();
+                s_curBox = null;
+            }
+            return rec;
+        }
+
+        /// <summary>
+        /// Schatzturm: großer, heiler Rundturm mit Tür, Boden und Leuchtfeuer oben. Wird zur Schatzkammer,
+        /// wenn die Stadt keinen abschließbaren Saal hat.
+        /// </summary>
+        static BoxRec TreasureTower(Vector3 c, Kit k)
+        {
+            BoxRec rec = null;
+            WithRuin(-1f, () => rec = RoundTower(c, 8.5f, 2, k, beacon: true, door: true));
+            if (rec != null) rec.Vault = true;
+            Reserve(c, 12f);
+            return rec;
         }
 
         static readonly (float, float)[] Corners = { (-1f, -1f), (1f, -1f), (-1f, 1f), (1f, 1f) };

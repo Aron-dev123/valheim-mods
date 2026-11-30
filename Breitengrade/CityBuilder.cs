@@ -39,7 +39,7 @@ namespace Breitengrade
             RoadNet.OnWorldChanged();
         }
 
-        static string SaveFile()
+        internal static string SaveFile()
         {
             long uid = ZNet.instance != null ? ZNet.instance.GetWorldUID() : 0L;
             string dir = System.IO.Path.Combine(BepInEx.Paths.ConfigPath, "Breitengrade");
@@ -72,7 +72,15 @@ namespace Breitengrade
         }
 
         /// <summary>Erhöhen, wenn alle Städte nach einem Update einmal neu gebaut werden sollen.</summary>
-        const int BuildVersion = 3; // 3: Bosse vor den Schatzkammern, Werkbänke, Truhen aller Biome
+        const int BuildVersion = 4; // 3: Bosse vor den Schatzkammern, Werkbänke, Truhen aller Biome; 4: Schatzkammern abschließbar
+
+        /// <summary>Versionen, die nur einzelne Städte neu bauen (sonst alle).</summary>
+        static readonly Dictionary<int, string[]> PartialRebuild = new Dictionary<int, string[]>
+        {
+            // Schatzkammer jetzt in einem Turm bzw. einer intakten Burg mit Tür (vorher Hütte, Ruine ohne Tür, Turm ohne Tür)
+            [4] = new[] { "The Neck", "Lands of Always Winter", "Thenn", "Valyria", "The Sorrows", "The Red Waste", "Samyriana",
+                          "Sothoryos", "Yeen", "Ulthos", "Land of Fire", "Old Ghis", "Storm's End" },
+        };
 
         static void RebuildOnNewVersion()
         {
@@ -81,9 +89,17 @@ namespace Breitengrade
             if (ver >= BuildVersion) return;
             System.IO.File.WriteAllText(f, BuildVersion.ToString());
             if (s_plans.Count == 0) return;
-            foreach (var p in s_plans) p.Built = false;
+            HashSet<string> only = new HashSet<string>();
+            for (int x = ver + 1; x <= BuildVersion; x++)
+            {
+                if (!PartialRebuild.TryGetValue(x, out var names)) { only = null; break; }
+                only.UnionWith(names);
+            }
+            var hit = s_plans.Where(p => only == null || only.Contains(p.Name)).ToList();
+            foreach (var p in hit) p.Built = false;
             SavePlans();
-            Plugin.Log.LogInfo($"[Städte] Neue Bauversion {BuildVersion}: alle {s_plans.Count} Städte werden einmal neu gebaut.");
+            Plugin.Log.LogInfo($"[Städte] Neue Bauversion {BuildVersion}: {hit.Count} Städte werden einmal neu gebaut" +
+                               (only != null ? $" ({string.Join(", ", hit.Select(p => p.Name))})." : "."));
         }
 
         /// <summary>Stadtradius aus der gewünschten Größe (wie die Meadows-Städte mit n Dörfern).</summary>

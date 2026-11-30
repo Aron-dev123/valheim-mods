@@ -113,7 +113,7 @@ namespace Breitengrade.Bau
 
         sealed class BoxRec
         {
-            public Vector3 C, WC; public float W, D, Y; public int DoorSide; public bool Landmark;
+            public Vector3 C, WC; public float W, D, Y; public int DoorSide; public bool Landmark, Vault;
             public bool Rot; public Vector3 Pivot; public Quaternion Q; public float Yaw;
             public readonly List<ZDO> Doors = new List<ZDO>();
         }
@@ -123,7 +123,8 @@ namespace Breitengrade.Bau
         static ZDO s_lastPut;
         static bool s_inLandmark;
         static int s_halls, s_rooms, s_chests, s_guards, s_stations, s_locked;
-        static string s_bossName;
+        static string s_bossName, s_where;
+        static bool s_bossDefeated;
         static readonly List<string> s_noRoom = new List<string>();
 
         static void ResetTreasure()
@@ -134,6 +135,8 @@ namespace Breitengrade.Bau
             s_inLandmark = false;
             s_halls = s_rooms = s_chests = s_guards = s_stations = s_locked = 0;
             s_bossName = null;
+            s_where = null;
+            s_bossDefeated = false;
             s_noRoom.Clear();
         }
 
@@ -154,20 +157,40 @@ namespace Breitengrade.Bau
         }
 
         static string TreasureSummary() =>
-            $"Schatzkammer in {s_rooms} Raum/Räumen, {s_chests} Truhen, {s_stations} Werkbänke" +
+            $"Schatzkammer: {s_where ?? "?"}, {s_rooms} Raum/Räume, {s_chests} Truhen, {s_stations} Werkbänke" +
             (s_noRoom.Count > 0 ? $" (kein Platz: {string.Join(", ", s_noRoom)})" : "") +
-            (s_bossName != null ? $", Boss {s_bossName}, {s_locked} Tür(en) verschlossen" : $", {s_guards} Wachen") + ".";
+            (s_bossName != null ? $", Boss {s_bossName}{(s_bossDefeated ? " (schon besiegt, kommt nicht wieder)" : "")}, {s_locked} Tür(en) verschlossen" : $", {s_guards} Wachen") + ".";
 
-        /// <summary>Stadt ohne großen Saal: Schatz in den größten Bau (Wahrzeichen zuerst, sonst Häuser).</summary>
+        /// <summary>
+        /// Stadt ohne abschließbaren Saal: Schatzturm, sonst ein großer Bau des Wahrzeichens mit Tür am Boden,
+        /// sonst ein neuer Schatzturm an einem freien Platz nahe der Mitte. Häuser nur als letzte Möglichkeit.
+        /// </summary>
         static void FallbackTreasure()
         {
             if (s_halls > 0) return;
-            var pool = s_bigBoxes.Where(b => b.Landmark && b.W >= 7f && b.D >= 7f).ToList();
-            if (pool.Count == 0) pool = s_bigBoxes.Where(b => b.W >= 5f && b.D >= 5f).ToList();
-            if (pool.Count == 0) pool = s_bigBoxes.ToList();
+            var withDoor = s_bigBoxes.Where(b => b.Doors.Count > 0).ToList();
+            var pool = withDoor.Where(b => b.Vault).ToList();
+            if (pool.Count > 0) s_where = "Schatzturm";
+            if (pool.Count == 0)
+            {
+                pool = withDoor.Where(b => b.Landmark && b.W >= 7f && b.D >= 7f && b.Y <= s_plan.H + 1.5f).ToList();
+                if (pool.Count > 0) s_where = "Wahrzeichen";
+            }
+            if (pool.Count == 0)
+            {
+                var spot = FreeTowerSpot();
+                if (spot.HasValue)
+                {
+                    var rec = TreasureTower(spot.Value, KitOf(s_style != null ? s_style.KeepMat : Mat.Stone));
+                    if (rec != null) { pool.Add(rec); s_where = "Schatzturm (neu)"; }
+                }
+            }
+            if (pool.Count == 0) { pool = withDoor.Where(b => b.W >= 5f && b.D >= 5f).ToList(); s_where = "Haus"; }
+            if (pool.Count == 0) { pool = s_bigBoxes.ToList(); s_where = "Bau ohne Tür"; }
             if (pool.Count == 0)
             {
                 // gar keine Gebäude: in die Mitte der Stadt
+                s_where = "Stadtmitte";
                 Treasure(new Vector3(s_plan.X, s_plan.H, s_plan.Z), 12f, 12f, s_plan.H, 0, true, null, null);
                 return;
             }
@@ -177,7 +200,7 @@ namespace Breitengrade.Bau
             bool old = s_rot; var op = s_pivot; var oq = s_q; float oy = s_yaw;
             try
             {
-                foreach (var b in ordered.Take(2))
+                foreach (var b in ordered.Take(ordered[0].Vault ? 1 : 2))
                 {
                     if (b != ordered[0] && b.W * b.D < best * 0.7f) break;
                     s_rot = b.Rot; s_pivot = b.Pivot; s_q = b.Q; s_yaw = b.Yaw;
@@ -186,6 +209,24 @@ namespace Breitengrade.Bau
                 }
             }
             finally { s_rot = old; s_pivot = op; s_q = oq; s_yaw = oy; }
+        }
+
+        /// <summary>Freier Platz für einen Schatzturm: von der Mitte nach außen, ohne Bauteile im Umkreis.</summary>
+        static Vector3? FreeTowerSpot()
+        {
+            var c = new Vector3(s_plan.X, s_plan.H, s_plan.Z);
+            for (float rad = 0f; rad <= s_plan.R * 0.75f; rad += 6f)
+            {
+                int n = rad < 1f ? 1 : Math.Max(6, (int)(2f * Mathf.PI * rad / 6f));
+                for (int i = 0; i < n; i++)
+                {
+                    float a = i * 2f * Mathf.PI / n;
+                    var p = c + new Vector3(Mathf.Cos(a) * rad, 0f, Mathf.Sin(a) * rad);
+                    if (Occupied(p, 11f) || Latitude.CoastDistance(p.x, p.z) > -12f) continue;
+                    return p;
+                }
+            }
+            return null;
         }
 
         /// <summary>Möbel aus einem Haus räumen, das zur Schatzkammer wird (Wände, Böden und Decken bleiben).</summary>
@@ -564,14 +605,71 @@ namespace Breitengrade.Bau
                     foreach (var door in rec.Doors) { door.Set(LockTag, boss.key); s_locked++; }
                 if (main)
                 {
-                    var p = RoomPoint(r, 0f, -r.D / 2f - 8f);
-                    p.y = Math.Max(p.y, WorldGenerator.instance.GetHeight(p.x, p.z)) + (boss.prefab == "Dragon" ? 4f : 0.5f);
-                    var zdo = SpawnGuard(boss.prefab, p, 1, rng);
-                    zdo?.Set(BossTag, boss.key);
                     s_bossName = boss.name;
+                    s_bossDefeated = BossProgress.IsDefeated(s_plan.Name);
+                    if (!s_bossDefeated)
+                    {
+                        var p = RoomPoint(r, 0f, -r.D / 2f - 8f);
+                        p.y = Math.Max(p.y, WorldGenerator.instance.GetHeight(p.x, p.z)) + (boss.prefab == "Dragon" ? 4f : 0.5f);
+                        var zdo = SpawnGuard(boss.prefab, p, 1, rng);
+                        zdo?.Set(BossTag, boss.key);
+                    }
                 }
             }
             else if (Guards.TryGetValue(biome, out var names)) OldGuards(r, names, rng);
+
+            // ---- gut sichtbar: zwei Feuerschalen vor der Tür der Schatzkammer
+            if (main && rec != null && rec.Doors.Count > 0) EntranceFires(rec);
+        }
+
+        static void EntranceFires(BoxRec rec)
+        {
+            var mid = Vector3.zero;
+            foreach (var dz in rec.Doors) mid += dz.GetPosition();
+            mid /= rec.Doors.Count;
+            var outward = Flat(mid - rec.WC);
+            if (outward.sqrMagnitude < 0.01f) return;
+            outward.Normalize();
+            var side = new Vector3(outward.z, 0f, -outward.x);
+            string name = new[] { "piece_brazierfloor01", "piece_groundtorch" }.FirstOrDefault(n => ZNetScene.instance.GetPrefab(n) != null);
+            if (name == null) return;
+            foreach (float sg in new[] { -1f, 1f })
+            {
+                var p = mid + outward * 1.6f + side * (sg * 2.8f);
+                if (MageTower.Spawn(name, p, Quaternion.identity) != null) s_count++;
+            }
+        }
+
+        /// <summary>
+        /// Vor dem Neubau: Bosse dieser Stadt suchen (auch weggelaufene) und entfernen. Gab es keinen mehr,
+        /// obwohl die Stadt schon stand, wurde er besiegt (für Kills vor dieser Version).
+        /// </summary>
+        static void ForgetOldBoss(CityBuilder.Plan plan, bool wasBuilt)
+        {
+            if (!Bosses.TryGetValue(Planetos.Places.First(p => p.name == plan.Name).biome, out var boss)) return;
+            var dict = HarmonyLib.Traverse.Create(ZDOMan.instance).Field("m_objectsByID").GetValue<IDictionary<ZDOID, ZDO>>();
+            if (dict == null) return;
+            float r = plan.R + 400f;
+            long me = ZDOMan.GetSessionID();
+            var found = dict.Values.Where(z =>
+            {
+                if (z.GetString(BossTag) != boss.key) return false;
+                var pos = z.GetPosition();
+                float dx = pos.x - plan.X, dz = pos.z - plan.Z;
+                if (dx * dx + dz * dz > r * r) return false;
+                var nearest = CityBuilder.Plans.OrderBy(p => (p.X - pos.x) * (p.X - pos.x) + (p.Z - pos.z) * (p.Z - pos.z)).FirstOrDefault();
+                return nearest == null || nearest.Name == plan.Name;
+            }).ToList();
+            if (found.Count == 0)
+            {
+                if (wasBuilt) BossProgress.MarkDefeated(plan.Name);
+                return;
+            }
+            foreach (var z in found)
+            {
+                if (!z.IsOwner()) z.SetOwner(me);
+                ZDOMan.instance.DestroyZDO(z);
+            }
         }
 
         static string BiomeTitle(int b) =>
