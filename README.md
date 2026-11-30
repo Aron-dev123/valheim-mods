@@ -1,6 +1,3 @@
-- Startpunkt und Magierturm liegen in der Mitte von Westeros. Die Orte haben (vorerst) keine
-  Portale, sondern sind auf der Karte mit dem Haus-Symbol markiert; hin kommt man mit
-  `bg_tp Ortsname`.
 # Valheim Mods
 
 Eigene Mods für Valheim, gebaut mit BepInEx und Harmony.
@@ -60,17 +57,21 @@ Ashlands → Plains → Meadows → Swamp → Mistlands → Black Forest → Mou
   sprengen; dessen Speicherformat ist an mindestens acht Stellen fest darauf ausgelegt.
 - Leistungsprotokoll (`LeistungsProtokoll`): alle 15 Sekunden FPS, Objekte, Kreaturen und
   Geländeaufrufe im Log unter `[Leistung]`.
-- Magierhaus (`Magierhaus`): Auf einem hohen, steilen Podest in den Meadows (westlich vom
+- Magierhaus (`Magierhaus`, Standard aus): Auf einem hohen, steilen Podest in den Meadows (westlich vom
   Start, Höhe `PodestHoehe`) steht eine Halle aus schwarzem Marmor mit Galdr-Tisch, Thron und
   Feuerschalen, daneben ein Portalturm mit mehreren Etagen (verbunden durch Treppen an der
   Südwand, je Etage eigenes Licht). Am Start steht nur ein Portal „Magierhaus“. Die Bauten brauchen keine
   Stütze, nehmen keinen Schaden, die Feuer brennen ewig. Vorbild: „The Wizard's Rook“.
-- Ohne Magierhaus: Portal-Platz am Start. Der Boden um die Weltmitte wird eingeebnet (100 m, `SpawnEinebnen`).
+  Wird es abgeschaltet, reißt die Mod ein schon gebautes Magierhaus beim nächsten Laden ab; der
+  Tafelberg verschwindet, Bäume und Steine am alten Hang kommen auf den Boden.
+- Test-Portale (`TestPortale`, Standard aus): Portal-Platz am Start. Der Boden um die Weltmitte wird eingeebnet (100 m, `SpawnEinebnen`).
   Darauf stehen zwei Ringe aus Portalen:
   - innen je eins in jedes andere Biom plus „Insel Meadows“ und „Insel Plains“,
   - außen Reisepunkte, je Band vier über die Breite verteilt („Plains Fernwest“, „Plains West“,
     „Plains Ost“, „Plains Fernost“ …).
   Alle Ziele werden auf der Karte markiert (`TestPortale`, `Reisepunkte`, `PortaleAufKarte`).
+  Abgeschaltet baut die Mod alle von ihr aufgestellten Portale samt Kartenmarkierungen wieder ab;
+  selbst gebaute Portale bleiben.
 - Die Bänder werden intern in Teilgebiete zerschnitten, damit Biom-Varianten
   (z. B. „Dark Meadows“, „Bog Swamp“) und ihre speziellen Orte entstehen können.
 - Im Multiplayer brauchen alle Spieler (und der Server) die Mod.
@@ -94,9 +95,22 @@ Biom-Karte von Planetos (Westeros, Essos, Sothoryos und die fernen Kontinente) a
 - Norden/Schnee → Deep North, Süden → Ashlands (Hauptinsel), Grasland → Meadows,
   nördliches Grasland → Black Forest, Wüste → Plains, Dschungel → Mistlands,
   Mountain als Streifen südlich der Mauer, ein paar Sümpfe in der Mitte (Essos, die Eng).
+- Der Startpunkt liegt in der Mitte von Westeros. Die Orte sind auf der Karte mit dem Haus-Symbol
+  markiert; hin kommt man mit `bg_tp Ortsname`.
+- **Schwerer**: Alle Gegner und Tiere (auch Bosse) haben dreifache Lebenspunkte und machen dreifachen
+  Schaden (`GegnerLeben`, `GegnerSchaden` im Abschnitt Planetos, 1 = normal).
+- **Bosse**: Die Bosse leben in den Städten ihres Bioms und nur dort: Eikthyr in jeder Wiesen-Stadt,
+  der Älteste im Schwarzwald, Bonemass im Sumpf, Moder in den Bergen, Yagluth in den Ebenen, die
+  Königin in den Nebellanden, Fader in den Aschlanden (im Tiefen Norden gibt es keinen). Jeder steht vor
+  der Schatzkammer der Stadt und lässt beim Tod zusätzlich zur normalen Beute einen Schlüssel fallen
+  (z. B. „Eikthyrs Schlüssel“). Der öffnet die Schatzkammern aller Städte dieses Bioms und wird nicht
+  verbraucht. Die alten Boss-Altäre entstehen nicht mehr; schon gebaute rufen keinen Boss mehr, und
+  Vegvisir-Steine markieren stattdessen die nächste Stadt mit dem Boss. Im Log unter `[Bosse]`.
 - **Die Mauer**: ein sehr hoher, schmaler Wall quer über Westeros (`MauerHoehe`, Standard 260 m),
   ohne Lücke von der West- bis zur Ostküste. Sie ist die Grenze: südlich Mountain, nördlich und
   oben Deep North. Auf der Mauer wächst nichts, es erscheinen keine Kreaturen und keine Locations.
+  Bei Castle Black führt ein Tunnel durch die Mauer (Steinwände, Decke, Fackeln, Doppeltore an beiden
+  Enden); die Straßen nach Hardhome und Thenn laufen hindurch.
 - **Städte** an den Orten (nach einer Karte mit Ortsnamen), selbst gebaut aus Bauteilen wie das
   Magierhaus: eine eingeebnete Fläche (so groß wie früher eine Meadows-Stadt, große Orte größer),
   Stadtmauer mit Türmen und Toren, ein Straßenkreuz, Häuser in Blöcken und ein Wahrzeichen nach
@@ -118,11 +132,55 @@ Biom-Karte von Planetos (Westeros, Essos, Sothoryos und die fernen Kontinente) a
   Stadtausgängen und alle 1,5 km stehen Wegweiser (Pfosten mit Schildern: Ziel, Pfeil, Entfernung).
   In den Städten: gepflasterte oder erdige Hauptstraßen und Platz, Gassen zwischen den Häusern,
   Gärten mit Zaun und Baum, Marktstände mit Dach, Bäume, Holzstapel, Banner an den Burgen.
+- **Schatzkammer**: Der erste große Saal einer Stadt (ohne Saal der größte Bau des Wahrzeichens, sonst
+  das größte Haus) ist die Schatzkammer, verschlossen mit dem Schlüssel des Bosses. Darin stehen:
+  Truhen randvoll mit den Ressourcen des Bioms (Erze, Barren, Holz, Felle, Pflanzen, Saatgut,
+  Edelsteine, Münzen …, meist zwei bis drei volle Stapel je Sorte), je eine Truhe für jedes frühere
+  Biom und alle Werkbänke dieses Bioms und aller früheren, mit ihren Ausbauten (Werkbank, Schmiede,
+  Schmelzofen, Kessel mit Feuer, Handwerkertisch, Galdr-Tisch, Schwarzschmiede …). So kann man sich
+  nach dem Boss voll für das Biom ausrüsten. Weitere Säle der Stadt haben nur Truhen des Bioms und
+  sind ebenso verschlossen. Im Tiefen Norden (kein Boss) bewachen starke Gegner die offene Kammer:
+  fünf im Saal, zwei große vor dem Eingang, etwa zwei Drittel mit einem oder zwei Sternen.
+  Wird eine Stadt neu gebaut (`neu Stadt`), kommen Boss, Truhen und Werkbänke neu. Nach diesem Update
+  baut die Mod beim ersten Laden alle Städte einmal neu.
 - **Ruinen** haben keine Löcher: Die Bauteile sind stark beschädigt (Risse) und die Gebäude
   unterschiedlich hoch abgebrochen, ohne Dach. In normalen Städten zeigen einzelne Teile Altersspuren.
 - Die Biom-Karte (`Breitengrade/Planetos.biome.gz`) wird mit
   `tools/PlanetosKarte/umwandeln.py` aus einer Fan-Karte erzeugt. Die Fan-Karte selbst
   liegt nicht im Repo.
+
+### Heldenpfad
+
+Eigene Regeln für Charaktere mit bestimmten Namen (`Namen` in
+`BepInEx/config/aron.valheim.heldenpfad.cfg`, Standard `Held`). Alle anderen Charaktere spielen normal.
+
+- **Skills ohne Obergrenze**: Die Level steigen über 100 hinaus. Jedes Level kostet gleich viel
+  Erfahrung, so viel wie Level 5 im normalen Spiel (`XpWieLevel`).
+- **Wirkung über Level 100**: Schaden (auch beim Holzfällen und Abbauen) wächst ohne Grenze mit,
+  Level 200 macht doppelt so viel Schaden wie Level 100 (`SchadenLinear`). Alles andere (weniger Ausdauer
+  pro Schlag, schneller laufen, Bauen, Bogen spannen …) wird ebenfalls besser, nähert sich aber einem
+  Grenzwert, damit Kosten nie auf null fallen (`WirkungGrenzwert`, Standard 2: Level 200 halber Weg,
+  Level 300 zwei Drittel). Was Valheim selbst als Spanne begrenzt (z. B. Ausdauer beim Rennen,
+  Ausweichen, Schleichen), bleibt beim Wert von Level 100.
+- **Immer ausgeruht**: Der Rested-Buff läuft nie ab (`ImmerAusgeruht`).
+- **Skills beim Tod**: Der Held verliert keine Skill-Level, nur den Fortschritt zum nächsten Level
+  (`BeimTodBehalten`).
+- **Boss-Kräfte dauerhaft**: Eine am Opferstein gewählte Kraft (Eikthyr, Ältester …) läuft nach dem
+  Wirken nie ab, auch nicht nach Tod oder Neuladen (`KraefteDauerhaft`). Wirkt man später eine andere,
+  bleiben die früheren ebenfalls aktiv (`KraefteStapeln`).
+- **Grundregeneration**: Leben kommt auch ohne Essen zurück, alle 10 Sekunden 4 % vom Maximum
+  (`LebenProzent`), Essen zusätzlich. Eitr ebenso, zusätzlich zur normalen Eitr-Regeneration (`EitrProzent`).
+- **Dauerhafte Werte pro Kill**: Jeder getötete Gegner gibt dauerhaft Leben, Ausdauer und Eitr, je
+  nach Biom, in dem er stirbt: Meadows +1, Black Forest +2, Swamp und Ocean +3, Mountain +4,
+  Plains +5, Mistlands +6, Ashlands +7, Deep North +8 (einstellbar). Gegner mit einem Stern geben das
+  Doppelte, mit zwei Sternen das Dreifache. Tiere wie Rehe und Hasen, gezähmte
+  Tiere und Trainingspuppen zählen nicht. Die Werte werden im Charakter gespeichert.
+- **Inventar**: Ausrüstung nutzt sich nicht ab (`KeineHaltbarkeit`) und das Tragegewicht ist
+  unbegrenzt (`UnbegrenztTragen`). Plätze und Stapelgrößen sind normal.
+- **Balken mit Höchstlänge** (für alle Charaktere): Die Balken für Leben, Ausdauer und Eitr wachsen nur bis
+  300 Punkte (`LebenBalkenMax`, `AusdauerBalkenMax`, `EitrBalkenMax`, 0 = normal). Darüber bleiben sie
+  gleich lang und die Striche rücken enger zusammen.
+- Konsolenbefehl `held`: Kills, Bonus, dauerhafte Boss-Kräfte und alle Skill-Level.
 
 ## Voraussetzungen
 

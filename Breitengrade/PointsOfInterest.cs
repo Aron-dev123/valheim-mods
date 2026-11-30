@@ -474,9 +474,15 @@ namespace Breitengrade
                 float d = (float)Math.Sqrt(d2);
                 float t = Mathf.Clamp01((d - pl.R) / fade);
                 t = t * t * (3f - 2f * t);
-                // Küste bleibt Küste: unter Wasser wird kaum angehoben (keine flache Scheibe ins Meer)
-                float keep = Mathf.Clamp01((height - 22f) / 8f);
-                t = 1f - (1f - t) * keep;
+                // Küste bleibt Küste: unter Wasser wird kaum angehoben (keine flache Scheibe ins Meer).
+                // Nur an der echten Küste der Karte. Im Landesinneren sind tiefe Stellen Flussbetten von
+                // Valheim. Halb angehoben lägen sie über dem Wasser, also als trockene Gräben in der Stadt:
+                // die werden ganz aufgefüllt.
+                if (height < 30f && Latitude.CoastDistance(x, z) > -60f)
+                {
+                    float keep = Mathf.Clamp01((height - 22f) / 8f);
+                    t = 1f - (1f - t) * keep;
+                }
                 height = pl.H + (height - pl.H) * t;
             }
         }

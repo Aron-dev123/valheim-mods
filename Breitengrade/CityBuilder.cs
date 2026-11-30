@@ -35,6 +35,7 @@ namespace Breitengrade
             s_plans.Clear();
             s_queue.Clear();
             s_signsChecked = false;
+            Planetos.TunnelX = float.NaN;
             RoadNet.OnWorldChanged();
         }
 
@@ -70,6 +71,21 @@ namespace Breitengrade
             }
         }
 
+        /// <summary>Erhöhen, wenn alle Städte nach einem Update einmal neu gebaut werden sollen.</summary>
+        const int BuildVersion = 3; // 3: Bosse vor den Schatzkammern, Werkbänke, Truhen aller Biome
+
+        static void RebuildOnNewVersion()
+        {
+            string f = SaveFile() + ".bauversion";
+            int ver = System.IO.File.Exists(f) && int.TryParse(System.IO.File.ReadAllText(f).Trim(), out int v) ? v : 0;
+            if (ver >= BuildVersion) return;
+            System.IO.File.WriteAllText(f, BuildVersion.ToString());
+            if (s_plans.Count == 0) return;
+            foreach (var p in s_plans) p.Built = false;
+            SavePlans();
+            Plugin.Log.LogInfo($"[Städte] Neue Bauversion {BuildVersion}: alle {s_plans.Count} Städte werden einmal neu gebaut.");
+        }
+
         /// <summary>Stadtradius aus der gewünschten Größe (wie die Meadows-Städte mit n Dörfern).</summary>
         public static float RadiusFor(int size) => 31f * (float)Math.Sqrt(Math.Max(size, 3)) + 48f;
 
@@ -98,11 +114,14 @@ namespace Breitengrade
                 changed = true;
             }
             if (changed) SavePlans();
+            RebuildOnNewVersion();
             ClearCityLocations(zs);
 
+            SetTunnel();
             RoadNet.Plan(s_plans, SaveFile().Replace("staedte_", "strassen_"));
             RefreshCityLayout();
             var plateaus = new List<PointsOfInterest.Plateau>();
+            TunnelPlateaus(plateaus);
             foreach (var p in s_plans)
             {
                 plateaus.Add(new PointsOfInterest.Plateau { X = p.X, Z = p.Z, R = p.R + 6f, H = p.H });
@@ -259,7 +278,7 @@ namespace Breitengrade
             if (hits.Count > 0) Plugin.Log.LogInfo($"[Städte] Stadtgebiete frei gemacht: {moved} Orte verlegt (Händler, Bosse, Dungeons …), {removed} entfernt.");
         }
 
-        static void RemoveInstance(ZoneSystem zs, Vector2s key, ZoneSystem.LocationInstance li)
+        internal static void RemoveInstance(ZoneSystem zs, Vector2s key, ZoneSystem.LocationInstance li)
         {
             zs.m_locationInstances.Remove(key);
             foreach (var list in zs.m_locationIDCache.Values) list.RemoveAll(x => x.m_position == li.m_position && x.m_location == li.m_location);
@@ -319,6 +338,8 @@ namespace Breitengrade
             var old = PointsOfInterest.Plateaus.ToList();
             var names = new HashSet<string>(s_plans.Select(p => p.Name));
             var list = new List<PointsOfInterest.Plateau>();
+            SetTunnel();
+            TunnelPlateaus(list);
             foreach (var p in s_plans)
             {
                 list.Add(new PointsOfInterest.Plateau { X = p.X, Z = p.Z, R = p.R + 6f, H = p.H });
@@ -326,8 +347,30 @@ namespace Breitengrade
             }
             // Einebnungen alter Ortsgruppen (ältere Versionen) behalten
             foreach (var pl in old)
-                if (!s_plans.Any(p => Math.Abs(p.X - pl.X) < p.R && Math.Abs(p.Z - pl.Z) < p.R)) list.Add(pl);
+                if (!s_plans.Any(p => Math.Abs(p.X - pl.X) < p.R && Math.Abs(p.Z - pl.Z) < p.R) &&
+                    !Planetos.InTunnel(pl.X, pl.Z, 80f)) list.Add(pl);
             PointsOfInterest.Plateaus = list.ToArray();
+        }
+
+        // ---------------------------------------------------------------- Tunnel durch die Mauer
+
+        /// <summary>Der Tunnel liegt direkt nördlich von Castle Black (gleiche x-Position wie die Stadt).</summary>
+        static void SetTunnel()
+        {
+            var cb = s_plans.FirstOrDefault(p => p.Name == "Castle Black");
+            Planetos.TunnelX = cb != null ? cb.X : float.NaN;
+        }
+
+        /// <summary>Boden im Tunnel und davor/dahinter auf Höhe von Castle Black.</summary>
+        static void TunnelPlateaus(List<PointsOfInterest.Plateau> list)
+        {
+            var cb = s_plans.FirstOrDefault(p => p.Name == "Castle Black");
+            if (cb == null) return;
+            float wz = Planetos.WallCenterZ, len = Planetos.TunnelLength;
+            for (float dz = -(len + 12f); dz <= len + 12f; dz += 6f)
+                list.Add(new PointsOfInterest.Plateau { X = cb.X, Z = wz + dz, R = 7f, H = cb.H, Fade = 14f });
+            foreach (float s in new[] { -1f, 1f })
+                list.Add(new PointsOfInterest.Plateau { X = cb.X, Z = wz + s * (len + 30f), R = 16f, H = cb.H, Fade = 60f });
         }
 
         static Vector3 Flat(Vector3 v) => new Vector3(v.x, 0f, v.z);

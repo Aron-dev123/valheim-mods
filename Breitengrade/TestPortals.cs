@@ -38,13 +38,17 @@ namespace Breitengrade
             s_pinsDone = false;
             ClearAreas.Clear();
             s_destinations.Clear();
+            s_removedTags.Clear();
         }
+
+        /// <summary>Namen abgebauter Portale: deren Kartenmarkierungen kommen weg.</summary>
+        static readonly HashSet<string> s_removedTags = new HashSet<string>();
 
         public static void Tick()
         {
             if (!State.Active || Time.time < s_nextCheck) return;
             s_nextCheck = Time.time + 1f;
-            if (s_done) { TryAddPins(); WaterShaderScale.Rescan(); if (Planetos.Enabled) CityBuilder.Tick(); return; }
+            if (s_done) { RemoveOldPins(); TryAddPins(); WaterShaderScale.Rescan(); if (Planetos.Enabled) CityBuilder.Tick(); return; }
 
             if (ZNet.instance == null || ZoneSystem.instance == null || ZDOMan.instance == null ||
                 ZNetScene.instance == null || WorldGenerator.instance == null) return;
@@ -63,7 +67,27 @@ namespace Breitengrade
                         ClearAreas.Add((new Vector3(wx, 0f, wz), 40f));
                 }
 
+                if (ZNet.instance.IsServer() && !Plugin.MageHouse.Value)
+                {
+                    MageTower.RemoveBuilt();
+                    s_removedTags.Add("Magierhaus");
+                }
                 var existing = FindOurPortals();
+                if (ZNet.instance.IsServer() && !Plugin.TestPortalsEnabled.Value && existing.Count > 0)
+                {
+                    // Test-Portale abgeschaltet: alle von der Mod aufgestellten Portale abbauen
+                    // (vom Spieler gebaute Portale haben die Markierung nicht und bleiben stehen)
+                    long me = ZDOMan.GetSessionID();
+                    foreach (var z in existing)
+                    {
+                        s_removedTags.Add(z.GetString(ZDOVars.s_tag, ""));
+                        if (!z.IsOwner()) z.SetOwner(me);
+                        ZDOMan.instance.DestroyZDO(z);
+                    }
+                    Plugin.Log.LogInfo($"[Portale] {existing.Count} Test-Portale abgebaut.");
+                    existing.Clear();
+                    Game.instance?.ConnectPortals();
+                }
                 if (Planetos.Enabled)
                 {
                     // Orte haben (vorerst) keine Portale mehr: alte Ort-Portale entfernen,
@@ -127,6 +151,11 @@ namespace Breitengrade
                         PointsOfInterest.Place(s_destinations.Select(d => d.pos).ToList());
                 }
                 catch (Exception e) { Plugin.Log.LogError("[Orte] Fehler: " + e); }
+                try
+                {
+                    if (Planetos.Enabled && ZNet.instance.IsServer()) BossPlacement.Fix(ZoneSystem.instance);
+                }
+                catch (Exception e) { Plugin.Log.LogError("[Bosse] Fehler: " + e); }
             }
         }
 
@@ -328,6 +357,22 @@ namespace Breitengrade
         }
 
         // ---------------------------------------------------------------- Karte
+
+        /// <summary>Kartenmarkierungen der abgebauten Portale entfernen (Portal-Symbol mit deren Namen).</summary>
+        static void RemoveOldPins()
+        {
+            if (s_removedTags.Count == 0 || Player.m_localPlayer == null || Minimap.instance == null) return;
+            try
+            {
+                var pins = Traverse.Create(Minimap.instance).Field("m_pins").GetValue<List<Minimap.PinData>>();
+                if (pins == null) return;
+                var old = pins.Where(p => p.m_type == Minimap.PinType.Icon4 && s_removedTags.Contains(p.m_name)).ToList();
+                foreach (var p in old) Minimap.instance.RemovePin(p);
+                if (old.Count > 0) Plugin.Log.LogInfo($"[Portale] {old.Count} Kartenmarkierungen alter Portale entfernt.");
+            }
+            catch (Exception e) { Plugin.Log.LogWarning("[Portale] Markierungen entfernen: " + e.Message); }
+            s_removedTags.Clear();
+        }
 
         /// <summary>Markiert alle Portal-Ziele auf der Karte (ohne doppelte Markierungen).</summary>
         static void TryAddPins()

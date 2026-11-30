@@ -190,6 +190,33 @@ namespace Breitengrade
             z = (v < 800f ? 0.85f : -0.80f) * s_radius;
         }
 
+        /// <summary>Kontinent an einer Weltposition ("Westeros", "Essos", "Sothoryos") oder null (Polkappen, offenes Meer).</summary>
+        public static string Continent(float x, float z)
+        {
+            float nx = x / s_radius, nz = z / s_radius;
+            foreach (var r in Regions)
+            {
+                float u = r.U0 + (nx - r.X0) / r.Xs;
+                float v = r.V0 + (r.Z0 - nz) / r.Zs;
+                if (u >= r.U0 && u < r.U1 && v >= r.V0 && v < r.V1) return r.Name;
+            }
+            return null;
+        }
+
+        /// <summary>Rechteck eines Kontinents in Weltkoordinaten.</summary>
+        public static bool ContinentBox(string name, out float x0, out float x1, out float z0, out float z1)
+        {
+            foreach (var r in Regions)
+            {
+                if (r.Name != name) continue;
+                x0 = r.X0 * s_radius; x1 = (r.X0 + (r.U1 - r.U0) * r.Xs) * s_radius;
+                z1 = r.Z0 * s_radius; z0 = (r.Z0 - (r.V1 - r.V0) * r.Zs) * s_radius;
+                return true;
+            }
+            x0 = x1 = z0 = z1 = 0f;
+            return false;
+        }
+
         static bool InGrid(float u, float v) => u >= 0f && v >= 0f && u < N && v < N;
 
         static float Sample(float[] f, float u, float v)
@@ -301,8 +328,36 @@ namespace Breitengrade
             float dz = WallDistance(x, z);
             if (dz > WallHalf + WallFlank) return float.NaN;
             float f = dz <= WallHalf ? 1f : 1f - Smooth((dz - WallHalf) / WallFlank);
+            // Tunnel bei Castle Black: schmale Lücke, darin ist keine Mauer
+            float tx = TunnelX;
+            if (!float.IsNaN(tx))
+            {
+                float dx = Math.Abs(x - tx);
+                if (dx < TunnelHalf) return float.NaN;
+                if (dx < TunnelHalf + TunnelEdge) f *= Smooth((dx - TunnelHalf) / TunnelEdge);
+            }
             return top * f;
         }
+
+        /// <summary>Mitte (x) des Tunnels durch die Mauer bei Castle Black, NaN = kein Tunnel.</summary>
+        public static float TunnelX = float.NaN;
+
+        /// <summary>Halbe lichte Breite des Tunnels und Breite der Kante (Meter).</summary>
+        public const float TunnelHalf = 5f, TunnelEdge = 1.5f;
+
+        /// <summary>Halbe Länge des Tunnels (Mauerkrone plus Flanken).</summary>
+        public const float TunnelLength = WallHalf + WallFlank;
+
+        /// <summary>Nord-Süd-Position (z) der Mauermitte. Die Mauer verläuft gerade von West nach Ost.</summary>
+        public static float WallCenterZ
+        {
+            get { var r = Regions[0]; return (r.Z0 - (WallV - r.V0) * r.Zs) * s_radius; }
+        }
+
+        /// <summary>Liegt der Punkt im Tunnel (mit Rand)?</summary>
+        public static bool InTunnel(float x, float z, float margin = 0f) =>
+            !float.IsNaN(TunnelX) && Math.Abs(x - TunnelX) < TunnelHalf + margin &&
+            Math.Abs(z - WallCenterZ) < TunnelLength + margin;
 
         /// <summary>Liegt der Punkt auf der Mauer (Krone oder Flanke, plus Rand)?</summary>
         public static bool IsOnWall(float x, float z, float margin = 0f) =>

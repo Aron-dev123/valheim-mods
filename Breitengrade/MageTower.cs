@@ -47,6 +47,11 @@ namespace Breitengrade
         public static bool Shape(float wx, float wz, ref float height)
         {
             if (!Plugin.MageHouse.Value) return false;
+            return ShapeCore(wx, wz, ref height);
+        }
+
+        static bool ShapeCore(float wx, float wz, ref float height)
+        {
             float dx = wx - Center.x, dz = wz - Center.z;
             float d = (float)Math.Sqrt(dx * dx + dz * dz);
             if (d >= BaseRadius) return false;
@@ -72,6 +77,53 @@ namespace Breitengrade
             }
             height = Mathf.Lerp(height, Math.Max(height, top), f);
             return true;
+        }
+
+        // ------------------------------------------------------------ Entfernen
+
+        /// <summary>
+        /// Magierhaus abgeschaltet: Halle, Turm und Portale darin abreißen. Der Tafelberg verschwindet
+        /// dann von selbst (das Gelände wird jedes Mal neu berechnet), Bäume, Steine usw. auf dem
+        /// alten Hang werden auf den neuen Boden gesetzt, damit nichts in der Luft hängt.
+        /// Läuft bei jedem Laden, tut aber nur etwas, solange noch Bauteile da sind.
+        /// </summary>
+        public static void RemoveBuilt()
+        {
+            if (Plugin.MageHouse.Value || ZDOMan.instance == null || WorldGenerator.instance == null) return;
+            var dict = Traverse.Create(ZDOMan.instance).Field("m_objectsByID").GetValue<IDictionary<ZDOID, ZDO>>();
+            if (dict == null) return;
+            float r = BaseRadius + 5f;
+            var area = dict.Values.Where(z =>
+            {
+                var p = z.GetPosition();
+                float dx = p.x - Center.x, dz = p.z - Center.z;
+                return dx * dx + dz * dz < r * r;
+            }).ToList();
+            var built = area.Where(z => z.GetBool(BuildMarker)).ToList();
+            if (built.Count == 0) return;
+
+            long me = ZDOMan.GetSessionID();
+            foreach (var z in built)
+            {
+                if (!z.IsOwner()) z.SetOwner(me);
+                ZDOMan.instance.DestroyZDO(z);
+            }
+
+            int player = "Player".GetStableHashCode(), moved = 0;
+            foreach (var z in area)
+            {
+                if (z.GetBool(BuildMarker) || z.GetPrefab() == player || z.GetLong(ZDOVars.s_creator) != 0L) continue;
+                var p = z.GetPosition();
+                float now = WorldGenerator.instance.GetHeight(p.x, p.z);
+                float before = now;
+                ShapeCore(p.x, p.z, ref before);
+                float d = before - now;
+                if (d < 0.05f) continue;
+                if (!z.IsOwner()) z.SetOwner(me);
+                z.SetPosition(new Vector3(p.x, p.y - d, p.z));
+                moved++;
+            }
+            Plugin.Log.LogInfo($"[Magierhaus] Abgerissen: {built.Count} Bauteile entfernt, {moved} Objekte auf den Boden gesetzt.");
         }
 
         // ------------------------------------------------------------ Bauen
@@ -547,7 +599,9 @@ namespace Breitengrade
                 }
                 return true;
             }
-            // Planetos: in Städten entsteht nichts (Händler, Bosse und Dungeons werden vor die Stadt verlegt)
+            // Planetos: keine Boss-Altäre (die Bosse leben in den Städten)
+            if (Planetos.Enabled && BossPlacement.IsBossLocation(location.m_prefabName)) return false;
+            // Planetos: in Städten entsteht nichts (Händler und Dungeons werden vor die Stadt verlegt)
             if (Planetos.Enabled && CityBuilder.InCity(pos.x, pos.z, location.m_exteriorRadius + PointsOfInterest.PlateauFade)) return false;
             // Planetos: auf der Mauer entsteht nichts
             if (Planetos.Enabled && Planetos.IsOnWall(pos.x, pos.z, location.m_exteriorRadius + 10f)) return false;

@@ -26,6 +26,7 @@ namespace Breitengrade
         internal static ConfigEntry<bool> PerfLog;
         internal static ConfigEntry<string> PlanetosName;
         internal static ConfigEntry<float> WallTop;
+        internal static ConfigEntry<float> EnemyHealth, EnemyDamage;
         internal static ConfigEntry<bool> SeaEnabled;
         internal static ConfigEntry<float> SeaX, SeaZ, SeaRadius, IslandRadius;
         internal static ConfigEntry<float> SouthHeightCap, NorthHeightCap, AshlandsMainIsland, WorldScaleFactor;
@@ -59,6 +60,10 @@ namespace Breitengrade
                 "Welten mit diesem Namen werden nach der Planetos-Karte (Westeros, Essos, Sothoryos) aufgebaut.");
             WallTop = Config.Bind("Planetos", "MauerHoehe", 260f,
                 "Höhe der Mauer in Metern (Wasser liegt bei 30 m).");
+            EnemyHealth = Config.Bind("Planetos", "GegnerLeben", 3f,
+                "Planetos: Lebenspunkte aller Gegner und Tiere (auch Bosse) mal diesen Faktor. 1 = normal.");
+            EnemyDamage = Config.Bind("Planetos", "GegnerSchaden", 3f,
+                "Planetos: Schaden aller Gegner und Tiere (auch Bosse) mal diesen Faktor. 1 = normal.");
             BandBounds = Config.Bind("Biome", "Grenzen", Latitude.DefaultBounds,
                 "7 Grenzen in Metern von Süden nach Norden zwischen: Ashlands | Plains | Meadows | Swamp | " +
                 "Mistlands | Black Forest | Mountain | Deep North. Die Welt reicht von -10000 bis 10000. " +
@@ -89,16 +94,18 @@ namespace Breitengrade
             MaxStructureFactor = Config.Bind("Strukturen", "MaxFaktorDichte", 12f,
                 "Strukturen werden an die Biom-Fläche angepasst, damit die Dichte wie in normalem Valheim ist " +
                 "(größeres Biom = mehr Strukturen). Höchstens um diesen Faktor mehr als in normalem Valheim.");
-            TestPortalsEnabled = Config.Bind("Test", "TestPortale", true,
-                "Beim Laden einer Breitengrade-Welt (einmalig) einen Ring aus Portalen in jedes Biom um den Startpunkt aufstellen.");
+            TestPortalsEnabled = Config.Bind("Test", "TestPortale", false,
+                "Beim Laden einer Breitengrade-Welt (einmalig) einen Ring aus Portalen in jedes Biom um den Startpunkt aufstellen. " +
+                "Aus: schon aufgestellte Test-Portale werden abgebaut (selbst gebaute Portale bleiben).");
             TravelPortalsEnabled = Config.Bind("Test", "Reisepunkte", true,
                 "Zusätzlich je Band vier Reisepunkt-Portale (Fernwest, West, Ost, Fernost) im äußeren Ring am Start.");
             PortalPins = Config.Bind("Test", "PortaleAufKarte", true,
                 "Die Ziele der Portale auf der Karte markieren.");
             PerfLog = Config.Bind("Test", "LeistungsProtokoll", true,
                 "Alle 15 Sekunden FPS, Objekte und Kreaturen ins Log schreiben (zum Finden von Lag).");
-            MageHouse = Config.Bind("Test", "Magierhaus", true,
-                "Magierhaus mit Portalturm auf einem Tafelberg in den Meadows. Am Start steht dann nur ein Portal dorthin.");
+            MageHouse = Config.Bind("Test", "Magierhaus", false,
+                "Magierhaus mit Portalturm auf einem Tafelberg in den Meadows. Am Start steht dann nur ein Portal dorthin. " +
+                "Aus: ein schon gebautes Magierhaus wird abgerissen, der Tafelberg verschwindet.");
             MageHeight = Config.Bind("Test", "PodestHoehe", 170f,
                 "Höhe des Podests mit dem Magierhaus in Metern (Wasser liegt bei 30 m). Oben kann es verschneit aussehen.");
             FlattenSpawn = Config.Bind("Test", "SpawnEinebnen", true,

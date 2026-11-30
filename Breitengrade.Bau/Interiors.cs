@@ -83,6 +83,23 @@ namespace Breitengrade.Bau
         /// </summary>
         static void GreatHall(Vector3 c, float w, float d, float y, Kit k, HallKind kind)
         {
+            // der erste Saal der Stadt wird die Schatzkammer mit allen Werkbänken: ohne Tafeln in der Mitte
+            bool main = !s_dry && s_halls == 0;
+            s_vault = main;
+            try { GreatHallInterior(c, w, d, y, k, kind); }
+            finally { s_vault = false; }
+            if (s_dry) return;
+            s_halls++;
+            var wc = Tf(c);
+            var rec = s_bigBoxes.LastOrDefault(b => Flat(b.WC - wc).sqrMagnitude < 0.5f && Math.Abs(b.Y - y) < 0.6f);
+            Treasure(c, rec?.W ?? w, rec?.D ?? d, y + 0.05f, 0, main, rec, hall: s_ruin <= 0.25f && w >= 8f && d >= 8f ? kind : (HallKind?)null);
+        }
+
+        /// <summary>Innenraum der Schatzkammer: keine Tafeln, Pfeiler und Feuerreihen in der Mitte.</summary>
+        static bool s_vault;
+
+        static void GreatHallInterior(Vector3 c, float w, float d, float y, Kit k, HallKind kind)
+        {
             if (s_ruin > 0.25f || w < 8f || d < 8f) return;
             var floorKit = k.Floor;
             FloorAt(c, w - 0.6f, d - 0.6f, y + 0.05f, floorKit);
@@ -109,7 +126,8 @@ namespace Breitengrade.Bau
 
             // Lange Tafeln
             float tablesLen = d - 9f;
-            if (tablesLen >= 6.5f && kind != HallKind.Iron && kind != HallKind.PaintedTable)
+            if (s_vault) { }
+            else if (tablesLen >= 6.5f && kind != HallKind.Iron && kind != HallKind.PaintedTable)
             {
                 float tz = c.z - d / 2f + 2f + tablesLen / 2f;
                 float tx = Math.Min(w / 4f + 0.5f, w / 2f - 2.6f);
@@ -134,7 +152,11 @@ namespace Breitengrade.Bau
             }
 
             // Kamin / Feuer
-            if (kind == HallKind.Hearths)
+            if (s_vault)
+            {
+                if (w >= 10f) Decor(new[] { "hearth" }, new Vector3(c.x + w / 2f - 1.9f, fy, c.z), 90f);
+            }
+            else if (kind == HallKind.Hearths)
             {
                 // Halle der hundert Herde (Harrenhal): Feuerstellen an beiden Seiten
                 for (float z = -d / 2f + 2.5f; z < d / 2f - 5f; z += 3f)
@@ -156,9 +178,12 @@ namespace Breitengrade.Bau
                 Decor(new[] { kind == HallKind.North ? "rug_wolf" : "rug_Bjorn", "rug_fur" }, new Vector3(c.x + w / 2f - 4.6f, fy + 0.02f, c.z), 90f);
             WallTorches(c, w, d, fy);
             BackBanners(c, w, d, fy, w >= 14f ? 3 : 2);
-            Decor(new[] { "piece_chest", "piece_chest_wood" }, new Vector3(c.x - w / 2f + 1.2f, fy, c.z + d / 2f - 1.4f), 90f);
-            Decor(new[] { "piece_chest_barrel" }, new Vector3(c.x - w / 2f + 1.0f, fy, c.z - d / 2f + 1.4f), 0f);
-            Decor(new[] { "piece_chest_barrel" }, new Vector3(c.x - w / 2f + 1.9f, fy, c.z - d / 2f + 1.2f), 0f);
+            if (!s_vault) // in der Schatzkammer stehen nur die Schatztruhen
+            {
+                Decor(new[] { "piece_chest", "piece_chest_wood" }, new Vector3(c.x - w / 2f + 1.2f, fy, c.z + d / 2f - 1.4f), 90f);
+                Decor(new[] { "piece_chest_barrel" }, new Vector3(c.x - w / 2f + 1.0f, fy, c.z - d / 2f + 1.4f), 0f);
+                Decor(new[] { "piece_chest_barrel" }, new Vector3(c.x - w / 2f + 1.9f, fy, c.z - d / 2f + 1.2f), 0f);
+            }
 
             switch (kind)
             {
@@ -169,7 +194,7 @@ namespace Breitengrade.Bau
                     var grate = Pick("iron_grate");
                     if (grate != null) foreach (float x in new[] { -2f, 0f, 2f }) Put(grate, new Vector3(c.x + x, daisTop, c.z + d / 2f - 0.6f), 0f, 0.3f);
                     var pillar = k.Pillar ?? PickAny("stone_pillar");
-                    if (pillar != null)
+                    if (pillar != null && !s_vault)
                         for (float z = -d / 2f + 3f; z < d / 2f - 5f; z += 4f)
                             foreach (float x in new[] { -w / 2f + 3f, w / 2f - 3f })
                                 for (float py = 0f; py < 8f; py += Math.Max(1f, pillar.Height))
@@ -181,8 +206,9 @@ namespace Breitengrade.Bau
                     // Dragonstone: der bemalte Tisch (Karte von Westeros) mitten im Raum
                     foreach (var (sx, sz) in Corners)
                         Decor(new[] { "piece_cartographytable", "piece_table_oak" }, new Vector3(c.x + sx * 2.1f, fy, c.z + sz * 1.0f), 0f);
-                    foreach (var (sx, sz) in Corners)
-                        Decor(new[] { "piece_groundtorch", "piece_groundtorch_wood" }, new Vector3(c.x + sx * 5f, fy, c.z + sz * 3.4f), 0f);
+                    if (!s_vault)
+                        foreach (var (sx, sz) in Corners)
+                            Decor(new[] { "piece_groundtorch", "piece_groundtorch_wood" }, new Vector3(c.x + sx * 5f, fy, c.z + sz * 3.4f), 0f);
                     break;
                 case HallKind.HighHall:
                     // Eyrie: weiße Halle, Mondtür als Kreis aus Marmor im Boden vor dem Thron

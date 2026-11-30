@@ -152,6 +152,7 @@ namespace Breitengrade
             var byName = plans.ToDictionary(p => p.Name);
             if (!loaded) Compute(plans, byName);
             if (!loaded) Save(saveFile);
+            SnapToTunnel();
             BuildGrid();
             Plugin.Log.LogInfo($"[Straßen] {Roads.Count} Straßen, {Roads.Sum(r => r.Length) / 1000f:0.0} km" +
                                $"{(loaded ? " (gespeichert)" : "")} ({(DateTime.Now - t0).TotalSeconds:0.0} s).");
@@ -182,6 +183,29 @@ namespace Breitengrade
                 Roads.Add(road);
             }
 
+        }
+
+        /// <summary>
+        /// Straßen, die bei Castle Black über die Mauer führen, laufen durch den Tunnel: Punkte nahe der
+        /// Mauer werden auf die Tunnelmitte geschoben, mit weichem Übergang davor und dahinter.
+        /// </summary>
+        static void SnapToTunnel()
+        {
+            float tx = Planetos.TunnelX;
+            if (float.IsNaN(tx)) return;
+            float wz = Planetos.WallCenterZ, inner = Planetos.TunnelLength + 10f, fade = 60f;
+            foreach (var r in Roads)
+            {
+                for (int i = 0; i < r.Points.Count; i++)
+                {
+                    var p = r.Points[i];
+                    float dz = Math.Abs(p.z - wz);
+                    if (dz > inner + fade || Math.Abs(p.x - tx) > 80f) continue;
+                    float w = dz <= inner ? 1f : 1f - (dz - inner) / fade;
+                    w = w * w * (3f - 2f * w);
+                    r.Points[i] = new Vector3(Mathf.Lerp(p.x, tx, w), p.y, p.z);
+                }
+            }
         }
 
         static void BuildGrid()
