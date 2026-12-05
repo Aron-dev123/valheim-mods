@@ -60,6 +60,8 @@ namespace Breitengrade
             {
                 Vector3 temple = FindStartTemple();
                 ClearAreas.Add((temple, ClearingRadius));
+                try { BossPlacement.PlaceSpawnStone(temple); }
+                catch (Exception e) { Plugin.Log.LogWarning("[Bosse] Wegweiser am Startplatz: " + e.Message); }
                 if (Planetos.Enabled)
                 {
                     // Auf der Mauer wächst nichts (keine Bäume, Steine, Büsche)
@@ -125,8 +127,12 @@ namespace Breitengrade
                 }
                 if (existing.Count > 0)
                 {
-                    Plugin.Log.LogInfo($"[Portale] {existing.Count} Portale vorhanden, nichts neu gebaut.");
-                    if (ZNet.instance.IsServer() && Plugin.TestPortalsEnabled.Value) EnsureFarPortal(temple, existing);
+                    Plugin.Log.LogInfo($"[Portale] {existing.Count} Portale vorhanden.");
+                    if (ZNet.instance.IsServer() && Plugin.TestPortalsEnabled.Value)
+                    {
+                        if (Planetos.Enabled) BuildPlanetos(temple, existing); // fehlende nachrüsten
+                        EnsureFarPortal(temple, existing);
+                    }
                     if (Plugin.MageHouse.Value)
                     {
                         ClearAreas.Add((MageTower.Center, MageTower.TopRadius + 15f));
@@ -136,7 +142,8 @@ namespace Breitengrade
                 }
 
                 if (!ZNet.instance.IsServer() || !Plugin.TestPortalsEnabled.Value) return;
-                Build(temple, existing);
+                if (Planetos.Enabled) BuildPlanetos(temple, existing);
+                else Build(temple, existing);
                 EnsureFarPortal(temple, existing);
             }
             catch (Exception e)
@@ -156,6 +163,14 @@ namespace Breitengrade
                     if (Planetos.Enabled && ZNet.instance.IsServer()) BossPlacement.Fix(ZoneSystem.instance);
                 }
                 catch (Exception e) { Plugin.Log.LogError("[Bosse] Fehler: " + e); }
+                try
+                {
+                    // nach den Einebnungen (Städte): Dinge an der Mauer auf den neuen Boden setzen
+                    WallTerrain.AdjustObjects();
+                    WallTerrain.SnapVegetation();
+                    RoadNet.FixSigns();
+                }
+                catch (Exception e) { Plugin.Log.LogError("[Mauer] Fehler: " + e); }
             }
         }
 
@@ -251,12 +266,100 @@ namespace Breitengrade
             Plugin.Log.LogInfo($"[Portale] {all.Count} Ziele aufgestellt (Suche {(DateTime.Now - t0).TotalSeconds:0.0} s).");
         }
 
+        // ---------------------------------------------------------------- Planetos
+
+        /// <summary>Ring der Planetos-Test-Portale (außerhalb von Bosssteinen, Statue und Wegweiser).</summary>
+        const float PlanetosRing = 26f;
+
+        /// <summary>Kontinente mit eigenem Portal (Westeros ist der Start).</summary>
+        static readonly string[] PortalContinents = { "Essos", "Sothoryos" };
+
+        /// <summary>
+        /// Planetos-Test-Portale am Start: je eins in jedes Biom außer Meadows ("Biome Swamp" …) und in jeden anderen
+        /// Kontinent ("Continent Essos" …). Ziele: flache, trockene Stellen tief im Biom, weit weg von Küste, Städten
+        /// (Bosse) und der Mauer, möglichst nah am Start. Fehlende werden auch in schon erstellten Welten nachgerüstet.
+        /// </summary>
+        static void BuildPlanetos(Vector3 temple, List<ZDO> existing)
+        {
+            if (ZNetScene.instance.GetPrefab(PortalPrefab) == null) return;
+            var have = new HashSet<string>(existing.Select(z => z.GetString(ZDOVars.s_tag, "")));
+            var targets = new List<(string name, Vector3 pos)>();
+            var t0 = DateTime.Now;
+
+            for (int i = 0; i < Latitude.BandBiomes.Length; i++)
+            {
+                int biome = Latitude.BandBiomes[i];
+                string tag = "Biome " + Latitude.BandNames[i];
+                if (biome == Latitude.Meadows || have.Contains(tag)) continue;
+                if (FindPlanetosSpot(temple, biome, null, out var pos)) targets.Add((tag, pos));
+                else Plugin.Log.LogWarning($"[Portale] Keine gute Stelle für {tag} gefunden.");
+            }
+            foreach (var c in PortalContinents)
+            {
+                string tag = "Continent " + c;
+                if (have.Contains(tag)) continue;
+                if (FindPlanetosSpot(temple, 0, c, out var pos)) targets.Add((tag, pos));
+                else Plugin.Log.LogWarning($"[Portale] Keine gute Stelle für {tag} gefunden.");
+            }
+            if (targets.Count == 0) return;
+            PlaceRing(temple, existing, targets, PlanetosRing);
+            Plugin.Log.LogInfo($"[Portale] Planetos: {targets.Count} Test-Portale aufgestellt (Suche {(DateTime.Now - t0).TotalSeconds:0.0} s).");
+        }
+
+        /// <summary>
+        /// Sucht eine Portal-Stelle im Biom <paramref name="biome"/> (oder, mit <paramref name="continent"/>, auf
+        /// irgendeinem Land dieses Kontinents nahe seiner Mitte). Raster über die ganze Welt, nur Punkte, um die
+        /// herum (250 m) dasselbe Biom liegt; dann in Reihenfolge der Nähe zum Ziel eine flache Stelle suchen.
+        /// </summary>
+        static bool FindPlanetosSpot(Vector3 temple, int biome, string continent, out Vector3 result)
+        {
+            result = Vector3.zero;
+            float S = WorldScale.S, edge = 9300f * S, step = 150f * S, around = 250f * S;
+            Vector3 aim = temple;
+            if (continent != null)
+            {
+                if (!Planetos.ContinentBox(continent, out float x0, out float x1, out float z0, out float z1)) return false;
+                aim = new Vector3((x0 + x1) / 2f, 0f, (z0 + z1) / 2f);
+            }
+
+            var cands = new List<(float d, float x, float z, int b)>();
+            for (float x = -edge; x <= edge; x += step)
+            for (float z = -edge; z <= edge; z += step)
+            {
+                if (x * x + z * z > edge * edge) continue;
+                int b = Latitude.GetBiome(x, z);
+                if (b == Latitude.Ocean || (continent == null && b != biome)) continue;
+                if (continent != null && (b == Latitude.AshLands || b == Latitude.DeepNorth || Planetos.Continent(x, z) != continent)) continue;
+                if (Latitude.CoastDistance(x, z) > -300f * S || Planetos.IsOnWall(x, z, 300f)) continue;
+                bool deep = true;
+                for (int a = 0; a < 8 && deep; a++)
+                {
+                    float ang = a * 45f * Mathf.Deg2Rad;
+                    float px = x + Mathf.Cos(ang) * around, pz = z + Mathf.Sin(ang) * around;
+                    deep = Latitude.GetBiome(px, pz) == b && !Planetos.IsOnWall(px, pz);
+                }
+                if (!deep || CityBuilder.InCity(x, z, 400f)) continue;
+                float dx = x - aim.x, dz = z - aim.z;
+                cands.Add((dx * dx + dz * dz, x, z, b));
+            }
+            foreach (var c in cands.OrderBy(c => c.d).Take(150))
+            {
+                if (!FindNear(c.x, c.z, c.b, 200f * S, out var pos)) continue;
+                if (CityBuilder.InCity(pos.x, pos.z, 400f) || Planetos.IsOnWall(pos.x, pos.z, 300f)) continue;
+                result = pos;
+                return true;
+            }
+            return false;
+        }
+
         /// <summary>Portal-Namen der Planetos-Orte (auch frühere deutsche Namen und die Mauer).</summary>
         static HashSet<string> PlaceTags()
         {
             var set = new HashSet<string>(Planetos.Places.Select(p => p.name));
             set.Add("The Wall");
             foreach (var kv in Planetos.OldNames) { set.Add(kv.Key); set.Add(kv.Value); }
+            foreach (var kv in Planetos.Renamed) set.Add(kv.Key);
+            set.UnionWith(Planetos.Removed);
             return set;
         }
 
@@ -391,12 +494,8 @@ namespace Breitengrade
                     var placeTags = PlaceTags();
                     foreach (var old in pins.Where(p => (p.m_type == Minimap.PinType.Icon4 || p.m_type == Minimap.PinType.Icon0) && placeTags.Contains(p.m_name)).ToList())
                         Minimap.instance.RemovePin(old);
-                    foreach (var kv in PointsOfInterest.PinPositions)
-                    {
-                        if (pins.Any(p => p.m_name == kv.Key && p.m_type == Minimap.PinType.Icon1)) continue;
-                        Minimap.instance.AddPin(kv.Value, Minimap.PinType.Icon1, kv.Key, true, false, 0L, default);
-                        added++;
-                    }
+                    // ein Pin je Stadt: Boss-Symbol (Stadt mit Boss) oder Haus (Hardhome, Thenn)
+                    BossPlacement.RefreshPins();
                 }
                 foreach (var (name, pos) in s_destinations)
                 {
@@ -648,15 +747,18 @@ namespace Breitengrade
             }
         }
 
-        static void Postfix(WorldGenerator __instance, float wx, float wy, ref float __result, ref Color mask)
+        static void Postfix(WorldGenerator __instance, Heightmap.Biome biome, float wx, float wy, ref float __result, ref Color mask)
         {
             if (!State.Active || t_inside) return;
             MageTower.Shape(wx, wy, ref __result);
             if (Planetos.Enabled)
             {
+                // keine Lava in Städten (Fader-Schatzkammer, Ashlands)
+                if (biome == Heightmap.Biome.AshLands && CityBuilder.InCity(wx, wy, 30f)) mask.a = 0f;
+                WallTerrain.Shape(__instance, wx, wy, ref __result);
                 PointsOfInterest.ShapeTerrain(wx, wy, ref __result);
                 RoadNet.Paint(wx, wy, ref mask);
-                float wall = Planetos.WallHeight(wx, wy, Plugin.WallTop.Value);
+                float wall = Planetos.WallHeight(wx, wy, Plugin.WallTop.Value, WallTerrain.t_lodScale);
                 if (!float.IsNaN(wall) && wall > __result) __result = wall;
             }
             if (!Plugin.FlattenSpawn.Value && !Planetos.Enabled) return;

@@ -23,7 +23,12 @@ namespace Breitengrade
             public string Name;
             public float X, Z, R, H;
             public bool Built;
+            /// <summary>Entfernte Stadt (war eine Region): Gelände bleibt eben, Bauteile werden einmal abgeräumt.</summary>
+            public bool Gone;
         }
+
+        /// <summary>Stadtflächen (x, z, r) als festes Feld für die Gelände-Threads (ohne entfernte Städte).</summary>
+        static Vector3[] s_disks = new Vector3[0];
 
         static readonly List<Plan> s_plans = new List<Plan>();
         static readonly Queue<Plan> s_queue = new Queue<Plan>();
@@ -34,6 +39,7 @@ namespace Breitengrade
         {
             s_plans.Clear();
             s_queue.Clear();
+            s_disks = new Vector3[0];
             s_signsChecked = false;
             Planetos.TunnelX = float.NaN;
             RoadNet.OnWorldChanged();
@@ -67,19 +73,28 @@ namespace Breitengrade
                 if (p.Length < 6) continue;
                 if (!float.TryParse(p[1], ns, inv, out float x) || !float.TryParse(p[2], ns, inv, out float z) ||
                     !float.TryParse(p[3], ns, inv, out float r) || !float.TryParse(p[4], ns, inv, out float h)) continue;
-                s_plans.Add(new Plan { Name = p[0], X = x, Z = z, R = r, H = h, Built = p[5] == "1" });
+                string name = Planetos.Renamed.TryGetValue(p[0], out var nn) ? nn : p[0];
+                if (name != p[0]) Plugin.Log.LogInfo($"[Städte] {p[0]} heißt jetzt {name}.");
+                s_plans.Add(new Plan { Name = name, X = x, Z = z, R = r, H = h, Built = p[5] == "1", Gone = Planetos.Removed.Contains(name) });
             }
+            s_disks = s_plans.Where(p => !p.Gone).Select(p => new Vector3(p.X, p.Z, p.R)).ToArray();
         }
 
         /// <summary>Erhöhen, wenn alle Städte nach einem Update einmal neu gebaut werden sollen.</summary>
-        const int BuildVersion = 4; // 3: Bosse vor den Schatzkammern, Werkbänke, Truhen aller Biome; 4: Schatzkammern abschließbar
+        const int BuildVersion = 9; // 3: Bosse vor den Schatzkammern, Werkbänke, Truhen aller Biome; 4: Schatzkammern abschließbar;
+                                    // 5: eigenes Schatzhaus je Stadt, Kall, Wegweiser, Tunnel mit Mauer darüber
+                                    // 6: Schatzhaus-Größe (Ausbauten an ihrer Werkbank), Wegweiser-Steine als eigene Objekte
+                                    // 7: Castle Black als Burg an der Mauer (nur Castle Black)
+                                    // 8: Castle Black ganz in der Burg, Schatzkammern (Werkbänke, Schild, Barren), Türen, Boss-Platz
+                                    // 9: Wegweiser-Steine (aus den Orten mit Vegvisir), Schilder vor der Wand
 
         /// <summary>Versionen, die nur einzelne Städte neu bauen (sonst alle).</summary>
         static readonly Dictionary<int, string[]> PartialRebuild = new Dictionary<int, string[]>
         {
             // Schatzkammer jetzt in einem Turm bzw. einer intakten Burg mit Tür (vorher Hütte, Ruine ohne Tür, Turm ohne Tür)
             [4] = new[] { "The Neck", "Lands of Always Winter", "Thenn", "Valyria", "The Sorrows", "The Red Waste", "Samyriana",
-                          "Sothoryos", "Yeen", "Ulthos", "Land of Fire", "Old Ghis", "Storm's End" },
+                          "Sothoryos", "Yeen", "Ulthos", "Ashlands", "Old Ghis", "Storm's End" },
+            [7] = new[] { "Castle Black" },
         };
 
         static void RebuildOnNewVersion()
@@ -129,7 +144,9 @@ namespace Breitengrade
                 s_plans.Add(new Plan { Name = place.name, X = site.x, Z = site.z, R = R, H = h });
                 changed = true;
             }
+            if (MoveCastleBlack()) changed = true;
             if (changed) SavePlans();
+            s_disks = s_plans.Where(p => !p.Gone).Select(p => new Vector3(p.X, p.Z, p.R)).ToArray();
             RebuildOnNewVersion();
             ClearCityLocations(zs);
 
@@ -142,7 +159,15 @@ namespace Breitengrade
             {
                 plateaus.Add(new PointsOfInterest.Plateau { X = p.X, Z = p.Z, R = p.R + 6f, H = p.H });
                 BauLoader.Hills(p, plateaus);
+                if (p.Gone)
+                {
+                    // Gelände bleibt (schon erzeugte Zonen), Bauteile einmal abräumen
+                    if (!p.Built) s_queue.Enqueue(p);
+                    continue;
+                }
                 TestPortals.ClearAreas.Add((new Vector3(p.X, 0f, p.Z), p.R + 14f));
+                if (p.Name == "Castle Black" && KeepArea(out float kx, out float kz, out _))
+                    TestPortals.ClearAreas.Add((new Vector3(kx, 0f, kz - KeepDepth / 2f), KeepRadius + 8f));
                 PointsOfInterest.PinPositions[p.Name] = new Vector3(p.X, 0f, p.Z);
                 if (!p.Built) s_queue.Enqueue(p);
             }
@@ -234,9 +259,10 @@ namespace Breitengrade
         /// <summary>Liegt der Punkt in einer Stadt (Radius + Rand)?</summary>
         public static bool InCity(float x, float z, float margin = 0f)
         {
-            foreach (var p in s_plans)
+            var disks = s_disks;
+            for (int i = 0; i < disks.Length; i++)
             {
-                float r = p.R + margin, dx = x - p.X, dz = z - p.Z;
+                float r = disks[i].z + margin, dx = x - disks[i].x, dz = z - disks[i].y;
                 if (dx * dx + dz * dz < r * r) return true;
             }
             return false;
@@ -326,6 +352,14 @@ namespace Breitengrade
             try
             {
                 var t0 = DateTime.Now;
+                if (plan.Gone)
+                {
+                    int n = BauLoader.Clear(plan);
+                    plan.Built = true;
+                    SavePlans();
+                    Plugin.Log.LogInfo($"[Städte] {plan.Name} entfernt (keine Stadt mehr): {n} Bauteile abgeräumt.");
+                    return;
+                }
                 int count = BauLoader.Build(plan);
                 plan.Built = true;
                 SavePlans();
@@ -344,7 +378,7 @@ namespace Breitengrade
         {
             var segs = new List<RoadNet.Seg>();
             var areas = new List<RoadNet.Area>();
-            foreach (var p in s_plans) BauLoader.Streets(p, segs, areas);
+            foreach (var p in s_plans) if (!p.Gone) BauLoader.Streets(p, segs, areas);
             RoadNet.SetCityLayout(segs, areas);
         }
 
@@ -377,11 +411,56 @@ namespace Breitengrade
             Planetos.TunnelX = cb != null ? cb.X : float.NaN;
         }
 
-        /// <summary>Boden im Tunnel und davor/dahinter auf Höhe von Castle Black.</summary>
+        // ---------------------------------------------------------------- Burg Castle Black an der Mauer
+
+        /// <summary>Halbe Breite (x) und Tiefe (z, nach Süden) der Burg Castle Black am Fuß der Mauer.</summary>
+        public const float KeepHalfW = 60f, KeepDepth = 100f;
+        /// <summary>Halbmesser eines Kreises um die ganze Burg.</summary>
+        public static float KeepRadius => (float)Math.Sqrt(KeepHalfW * KeepHalfW + KeepDepth * KeepDepth / 4f) + 4f;
+
+        /// <summary>
+        /// Lage der Burg: x = Tunnel (Stadt Castle Black), z = Fuß der Mauer auf Stadthöhe (Burg reicht von dort
+        /// KeepDepth nach Süden), y = Stadthöhe.
+        /// </summary>
+        public static bool KeepArea(out float x, out float footZ, out float y)
+        {
+            var cb = s_plans.FirstOrDefault(p => p.Name == "Castle Black" && !p.Gone);
+            x = footZ = y = 0f;
+            if (cb == null || !Planetos.Enabled) return false;
+            x = cb.X; y = cb.H;
+            footZ = Planetos.WallCenterZ - Planetos.FootDistance(cb.H);
+            return true;
+        }
+
+        /// <summary>
+        /// Castle Black ist die Burg an der Mauer: Mitte und Radius der Stadt liegen auf der Burg (einmal je Welt
+        /// umgezogen). War die Stadt schon gebaut, bleibt an der alten Stelle ein entferntes Dorf (Mole's Town),
+        /// dessen Bauteile einmal abgeräumt werden; sein Boden bleibt eben. Es steht in der Liste vor Castle
+        /// Black, damit es zuerst abgeräumt wird.
+        /// </summary>
+        static bool MoveCastleBlack()
+        {
+            if (!Planetos.Enabled) return false;
+            int i = s_plans.FindIndex(p => p.Name == "Castle Black" && !p.Gone);
+            if (i < 0) return false;
+            var cb = s_plans[i];
+            float foot = Planetos.WallCenterZ - Planetos.FootDistance(cb.H);
+            float z = foot - KeepDepth / 2f, r = KeepRadius;
+            if (Math.Abs(cb.Z - z) < 1f && Math.Abs(cb.R - r) < 1f) return false;
+            if (cb.Built && !s_plans.Any(p => p.Name == Planetos.MolesTown))
+                s_plans.Insert(i, new Plan { Name = Planetos.MolesTown, X = cb.X, Z = cb.Z, R = cb.R, H = cb.H, Built = false, Gone = true });
+            Plugin.Log.LogInfo($"[Städte] Castle Black zieht an die Mauer: Mitte z {cb.Z:0} → {z:0}, Radius {cb.R:0} → {r:0} m.");
+            cb.Z = z; cb.R = r; cb.Built = false;
+            return true;
+        }
+
+        /// <summary>Boden im Tunnel und davor/dahinter auf Höhe von Castle Black, dazu der Burghof.</summary>
         static void TunnelPlateaus(List<PointsOfInterest.Plateau> list)
         {
             var cb = s_plans.FirstOrDefault(p => p.Name == "Castle Black");
             if (cb == null) return;
+            if (KeepArea(out float kx, out float kz, out _))
+                list.Add(new PointsOfInterest.Plateau { X = kx, Z = kz - KeepDepth / 2f, R = KeepRadius, H = cb.H, Fade = 40f });
             float wz = Planetos.WallCenterZ, len = Planetos.TunnelLength;
             for (float dz = -(len + 12f); dz <= len + 12f; dz += 6f)
                 list.Add(new PointsOfInterest.Plateau { X = cb.X, Z = wz + dz, R = 7f, H = cb.H, Fade = 14f });

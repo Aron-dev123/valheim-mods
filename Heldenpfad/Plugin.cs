@@ -28,14 +28,18 @@ namespace Heldenpfad
         internal static ConfigEntry<string> Names;
         internal static ConfigEntry<int> XpLevel;
         internal static ConfigEntry<float> EffectMax, RegenHealth, RegenEitr, BarHealth, BarStamina, BarEitr, FermentDays;
-        internal static ConfigEntry<bool> DamagePerLevel, Rested, NoDurability, NoWeight, PermanentPowers, StackPowers, KeepSkills;
+        internal static ConfigEntry<bool> DamagePerLevel, Rested, NoDurability, NoWeight, PermanentPowers, StackPowers, KeepSkills, KeepItems;
+        internal static ConfigEntry<bool> TradeStatue, PointsHud;
+        internal static ConfigEntry<int> TradeRate;
+        internal static ConfigEntry<float> TradeMin;
         internal static readonly Dictionary<Heightmap.Biome, ConfigEntry<float>> Bonus = new Dictionary<Heightmap.Biome, ConfigEntry<float>>();
 
         void Awake()
         {
             Log = Logger;
             Names = Config.Bind("Allgemein", "Namen", "Held",
-                "Charaktere mit diesen Namen spielen nach den Helden-Regeln (mehrere mit Komma trennen, Groß/Klein egal).");
+                "Charaktere mit diesen Namen spielen nach den Helden-Regeln (mehrere mit Komma trennen, Groß/Klein egal). " +
+                "Jeder Name gilt auch mit Leerzeichen und einem Buchstaben dahinter: Held, Held a, Held b …");
             XpLevel = Config.Bind("Skills", "XpWieLevel", 5,
                 "Jedes Skill-Level braucht so viel Erfahrung wie dieses Level im normalen Spiel.");
             EffectMax = Config.Bind("Skills", "WirkungGrenzwert", 2f,
@@ -53,6 +57,8 @@ namespace Heldenpfad
                 "Wirkt der Held eine andere Boss-Kraft, bleiben die früheren ebenfalls dauerhaft (aus: die neue ersetzt die alte).");
             NoDurability = Config.Bind("Inventar", "KeineHaltbarkeit", true, "Ausrüstung des Helden nutzt sich nicht ab.");
             NoWeight = Config.Bind("Inventar", "UnbegrenztTragen", true, "Der Held kann beliebig viel tragen (nie überladen).");
+            KeepItems = Config.Bind("Inventar", "BeimTodBehalten", true,
+                "Der Held behält beim Tod alles, was er dabei hat (kein Grabstein, Ausrüstung bleibt angelegt).");
             RegenHealth = Config.Bind("Regeneration", "LebenProzent", 4f,
                 "Leben, das auch ohne Essen alle 10 Sekunden zurückkommt, in Prozent vom Maximum (4 % von 25 = 1). Essen kommt obendrauf.");
             RegenEitr = Config.Bind("Regeneration", "EitrProzent", 4f,
@@ -64,6 +70,16 @@ namespace Heldenpfad
                 "Wie LebenBalkenMax, für den Ausdauerbalken (gleicher Wert = gleich lange Balken).");
             BarEitr = Config.Bind("Anzeige", "EitrBalkenMax", 300f,
                 "Wie LebenBalkenMax, für den Eitr-Balken.");
+
+            TradeStatue = Config.Bind("Tausch", "Statue", true,
+                "Am Startplatz steht außerhalb des Rings der Bosssteine eine Statue: Dort tauscht der Held Ressourcenpunkte " +
+                "(dauerhafter Bonus aus Kills auf Leben, Ausdauer und Eitr) gegen Skill-Level.");
+            TradeRate = Config.Bind("Tausch", "PunkteProLevel", 10,
+                "So viele Ressourcenpunkte kostet ein Level mehr in jedem Skill.");
+            TradeMin = Config.Bind("Tausch", "Mindestwert", 200f,
+                "Unter so viele Ressourcenpunkte (Grundwert ohne Essen) kann man nicht tauschen.");
+            PointsHud = Config.Bind("Anzeige", "RessourcenAnzeige", true,
+                "Oben rechts (unter der Minikarte) steht in schwacher Schrift, wie viele Ressourcenpunkte der Held hat.");
 
             FermentDays = Config.Bind("Gaerfass", "DauerTage", 0.5f,
                 "So viele Spieltage braucht ein Gärfass für Met und Tränke (normales Spiel: etwa 1,3). Gilt für alle Gärfässer, 0 = normal.");
@@ -92,10 +108,29 @@ namespace Heldenpfad
         public static bool Is(Player p)
         {
             if (p == null) return false;
-            string name = p.GetPlayerName();
-            if (string.IsNullOrEmpty(name)) return false;
-            foreach (var n in Plugin.Names.Value.Split(','))
-                if (string.Equals(n.Trim(), name.Trim(), StringComparison.OrdinalIgnoreCase)) return true;
+            return IsName(p.GetPlayerName());
+        }
+
+        /// <summary>
+        /// Gilt der Name als Held? Jeder Name aus der Config zählt allein oder mit Leerzeichen und einem Zusatzwort
+        /// aus Buchstaben oder Ziffern dahinter ("Held", "Held a", "Held b"; Valheim lässt keine Ziffern im Namen zu),
+        /// Groß/Klein egal. Dieselbe Regel steht in Breitengrade/PlanetosIntro.cs.
+        /// </summary>
+        public static bool IsName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name)) return false;
+            name = name.Trim();
+            foreach (var raw in Plugin.Names.Value.Split(','))
+            {
+                string n = raw.Trim();
+                if (n.Length == 0) continue;
+                if (string.Equals(n, name, StringComparison.OrdinalIgnoreCase)) return true;
+                if (name.Length > n.Length + 1 && name.StartsWith(n + " ", StringComparison.OrdinalIgnoreCase))
+                {
+                    string rest = name.Substring(n.Length + 1).Trim();
+                    if (rest.Length > 0 && rest.All(char.IsLetterOrDigit)) return true;
+                }
+            }
             return false;
         }
 
@@ -126,6 +161,24 @@ namespace Heldenpfad
 
         public static float Kills(Player p) => Get(p, KeyKills);
 
+        /// <summary>
+        /// Ressourcenpunkte: der dauerhafte Bonus aus Kills (Leben, Ausdauer und Eitr wachsen gleich, gezählt wird
+        /// der kleinste der drei Werte).
+        /// </summary>
+        public static float Points(Player p)
+        {
+            Bonus(p, out float h, out float s, out float e);
+            return Mathf.Min(h, Mathf.Min(s, e));
+        }
+
+        /// <summary>Zieht Ressourcenpunkte ab (von Leben, Ausdauer und Eitr gleich viel).</summary>
+        public static void Spend(Player p, float v)
+        {
+            Set(p, KeyHp, Get(p, KeyHp) - v);
+            Set(p, KeySt, Get(p, KeySt) - v);
+            Set(p, KeyEi, Get(p, KeyEi) - v);
+        }
+
         /// <summary>Bonus für einen Kill. Sterne-Gegner zählen mehr: 1 Stern doppelt, 2 Sterne dreifach.</summary>
         public static void AddKill(Player p, Heightmap.Biome biome, string enemy, int stars)
         {
@@ -137,7 +190,7 @@ namespace Heldenpfad
             Set(p, KeySt, Get(p, KeySt) + v);
             Set(p, KeyEi, Get(p, KeyEi) + v);
             Set(p, KeyKills, Get(p, KeyKills) + 1f);
-            p.Message(MessageHud.MessageType.TopLeft, $"{enemy} ({biome}): +{v:0} Leben, Ausdauer und Eitr");
+            p.Message(MessageHud.MessageType.TopLeft, $"{enemy} ({biome}): +{v:0} health, stamina and eitr");
         }
     }
 
@@ -174,6 +227,47 @@ namespace Heldenpfad
             if (!Plugin.KeepSkills.Value || !Hero.Is(s_player(__instance))) return true;
             foreach (var skill in __instance.GetSkillList()) skill.m_accumulator = 0f;
             Plugin.Log.LogInfo("Tod: Skill-Level bleiben, nur der Fortschritt zum nächsten Level ist weg.");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Tod: Der Held behält sein Inventar. Valheim legt im Tod (Player.OnDeath → CreateTombStone) alles in einen
+    /// Grabstein; das fällt für den Helden weg, so wie bei der Weltregel „Death penalty: Casual“.
+    /// </summary>
+    [HarmonyPatch(typeof(Player), "CreateTombStone")]
+    static class Patch_KeepItems
+    {
+        internal static bool Active(Player p) => Plugin.KeepItems.Value && Hero.Is(p);
+
+        static bool Prefix(Player __instance)
+        {
+            if (!Active(__instance)) return true;
+            Plugin.Log.LogInfo("Tod: Inventar bleibt beim Helden, kein Grabstein.");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Ohne Grabstein auch keine Todesmarkierung auf der Karte (sie verschwindet sonst erst, wenn man den
+    /// Grabstein leert, bliebe also für immer stehen). Valheim setzt sie in Player.OnDeath über Minimap.AddPin.
+    /// </summary>
+    [HarmonyPatch(typeof(Player), "OnDeath")]
+    static class Patch_DeathNoPin
+    {
+        internal static bool s_dying;
+
+        static void Prefix(Player __instance) => s_dying = Patch_KeepItems.Active(__instance);
+        static void Finalizer() => s_dying = false;
+    }
+
+    [HarmonyPatch(typeof(Minimap), nameof(Minimap.AddPin))]
+    static class Patch_DeathPin
+    {
+        static bool Prefix(Minimap.PinType type, ref Minimap.PinData __result)
+        {
+            if (!Patch_DeathNoPin.s_dying || type != Minimap.PinType.Death) return true;
+            __result = null;
             return false;
         }
     }
@@ -311,30 +405,90 @@ namespace Heldenpfad
         }
     }
 
+    /// <summary>
+    /// Merkt sich, welche Gegner der Held zuletzt getroffen hat. So zählt ein Kill auch dann, wenn der letzte
+    /// Schaden nicht direkt vom Helden kam (Brand, Gift, Frost über Zeit, Sturz, eigene Wachen …).
+    /// </summary>
+    [HarmonyPatch(typeof(Character), nameof(Character.Damage))]
+    static class Patch_TrackHits
+    {
+        internal static readonly Dictionary<Character, float> LastHitByMe = new Dictionary<Character, float>();
+
+        static void Prefix(Character __instance, HitData hit)
+        {
+            var me = Player.m_localPlayer;
+            if (me == null || hit == null || __instance == null || __instance == me) return;
+            if (hit.GetAttacker() != me) return;
+            if (LastHitByMe.Count > 500)
+                foreach (var dead in LastHitByMe.Where(kv => kv.Key == null || Time.time - kv.Value > 60f).Select(kv => kv.Key).ToList())
+                    LastHitByMe.Remove(dead);
+            LastHitByMe[__instance] = Time.time;
+        }
+    }
+
     [HarmonyPatch(typeof(Character), "OnDeath")]
     static class Patch_Kill
     {
         static readonly AccessTools.FieldRef<Character, HitData> LastHit = AccessTools.FieldRefAccess<Character, HitData>("m_lastHit");
 
+        /// <summary>Keine Gegner: Spieler, eigene Tiere und Diener, Trainingspuppen. Wildtiere (Hasen, Hirsche …) zählen.</summary>
         static readonly HashSet<Character.Faction> NoEnemy = new HashSet<Character.Faction>
         {
-            Character.Faction.Players, Character.Faction.AnimalsVeg, Character.Faction.PlayerSpawned, Character.Faction.TrainingDummy,
+            Character.Faction.Players, Character.Faction.PlayerSpawned, Character.Faction.TrainingDummy,
         };
+
+        /// <summary>So lange nach dem letzten eigenen Treffer zählt ein Kill noch (Sekunden).</summary>
+        const float Grace = 20f;
 
         static void Prefix(Character __instance)
         {
             try
             {
                 var me = Player.m_localPlayer;
-                if (me == null || __instance.IsPlayer() || __instance.IsTamed()) return;
-                if (NoEnemy.Contains(__instance.GetFaction())) return;
+                if (me == null || __instance == null || __instance.IsPlayer() || !Hero.Is(me)) return;
+                bool hitByMe = Patch_TrackHits.LastHitByMe.TryGetValue(__instance, out float t) && Time.time - t < Grace;
+                Patch_TrackHits.LastHitByMe.Remove(__instance);
                 var hit = LastHit(__instance);
-                if (hit == null || hit.GetAttacker() != me || !Hero.Is(me)) return;
-                var biome = Heightmap.FindBiome(__instance.transform.position);
+                bool lastByMe = hit != null && hit.GetAttacker() == me;
+                string name = Localization.instance.Localize(__instance.m_name);
+                if (!lastByMe && !hitByMe) return; // nicht vom Helden
+                if (__instance.IsTamed() || NoEnemy.Contains(__instance.GetFaction()))
+                {
+                    Plugin.Log.LogInfo($"Kill ohne Bonus: {name} (Fraktion {__instance.GetFaction()}, gezähmt {__instance.IsTamed()})");
+                    return;
+                }
+                var biome = KillBiome(__instance.transform.position);
+                if (!Plugin.Bonus.ContainsKey(biome))
+                {
+                    Plugin.Log.LogInfo($"Kill ohne Bonus: {name} bei {__instance.transform.position}, Biom {biome} hat keinen Bonus");
+                    return;
+                }
                 // GetLevel: 1 = ohne Stern, 2 = ein Stern, 3 = zwei Sterne
-                Hero.AddKill(me, biome, Localization.instance.Localize(__instance.m_name), __instance.GetLevel() - 1);
+                Hero.AddKill(me, biome, name, __instance.GetLevel() - 1);
             }
             catch (Exception e) { Plugin.Log.LogWarning("Kill-Bonus: " + e.Message); }
+        }
+
+        /// <summary>
+        /// Biom am Ort des Kills: erst aus dem geladenen Gelände, sonst aus dem Weltgenerator. Bei mehreren
+        /// Biomen (Rand) zählt das schwerste.
+        /// </summary>
+        static Heightmap.Biome KillBiome(Vector3 pos)
+        {
+            var b = Heightmap.FindBiome(pos);
+            if (Plugin.Bonus.ContainsKey(b)) return b;
+            if (WorldGenerator.instance != null)
+            {
+                var wb = WorldGenerator.instance.GetBiome(pos);
+                if (Plugin.Bonus.ContainsKey(wb)) return wb;
+                b = wb;
+            }
+            // mehrere Flags: das mit dem höchsten Bonus
+            Heightmap.Biome best = b;
+            float bestV = -1f;
+            foreach (var kv in Plugin.Bonus)
+                if ((b & kv.Key) != 0 && kv.Value.Value > bestV) { best = kv.Key; bestV = kv.Value.Value; }
+            return best;
         }
     }
 
@@ -349,17 +503,18 @@ namespace Heldenpfad
         {
             if (s_done) return;
             s_done = true;
-            new Terminal.ConsoleCommand("held", "Heldenpfad: Bonus und Skills des Helden anzeigen",
+            new Terminal.ConsoleCommand("held", "Heldenpfad: show the hero's bonus and skills",
                 args =>
                 {
                     var p = Player.m_localPlayer;
                     if (p == null) return;
-                    if (!Hero.Is(p)) { args.Context?.AddString($"{p.GetPlayerName()} ist kein Held (Namen in der Konfiguration: {Plugin.Names.Value})"); return; }
+                    if (!Hero.Is(p)) { args.Context?.AddString($"{p.GetPlayerName()} is not a hero (names in the config: {Plugin.Names.Value})"); return; }
                     Hero.Bonus(p, out float h, out float s, out float e);
-                    args.Context?.AddString($"Held {p.GetPlayerName()}: {Hero.Kills(p):0} Kills, Bonus +{h:0} Leben, +{s:0} Ausdauer, +{e:0} Eitr");
-                    args.Context?.AddString($"Erfahrung pro Skill-Level: {Hero.LevelCost:0.0} (wie Level {Plugin.XpLevel.Value})");
+                    args.Context?.AddString($"Hero {p.GetPlayerName()}: {Hero.Kills(p):0} kills, bonus +{h:0} health, +{s:0} stamina, +{e:0} eitr");
+                    args.Context?.AddString($"Resource points: {Hero.Points(p):0}, tradeable for up to {Trade.MaxLevels(p)} levels in every skill");
+                    args.Context?.AddString($"Experience per skill level: {Hero.LevelCost:0.0} (like level {Plugin.XpLevel.Value})");
                     var pw = Powers.Get(p);
-                    args.Context?.AddString("Dauerhafte Boss-Kräfte: " + (pw.Count > 0 ? string.Join(", ", pw) : "keine"));
+                    args.Context?.AddString("Permanent boss powers: " + (pw.Count > 0 ? string.Join(", ", pw) : "none"));
                     foreach (var sk in p.GetSkills().GetSkillList().OrderByDescending(x => x.m_level))
                         args.Context?.AddString($"  {sk.m_info.m_skill}: {sk.m_level:0} ({sk.GetLevelPercentage() * 100f:0}%)");
                 },

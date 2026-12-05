@@ -58,7 +58,7 @@ namespace Breitengrade
                 "Die Mod gilt NUR für Welten mit genau diesem Namen. Alle anderen Welten bleiben normal.");
             PlanetosName = Config.Bind("Allgemein", "PlanetosWeltName", "Planetos",
                 "Welten mit diesem Namen werden nach der Planetos-Karte (Westeros, Essos, Sothoryos) aufgebaut.");
-            WallTop = Config.Bind("Planetos", "MauerHoehe", 260f,
+            WallTop = Config.Bind("Planetos", "MauerHoehe", 360f,
                 "Höhe der Mauer in Metern (Wasser liegt bei 30 m).");
             EnemyHealth = Config.Bind("Planetos", "GegnerLeben", 3f,
                 "Planetos: Lebenspunkte aller Gegner und Tiere (auch Bosse) mal diesen Faktor. 1 = normal.");
@@ -95,7 +95,8 @@ namespace Breitengrade
                 "Strukturen werden an die Biom-Fläche angepasst, damit die Dichte wie in normalem Valheim ist " +
                 "(größeres Biom = mehr Strukturen). Höchstens um diesen Faktor mehr als in normalem Valheim.");
             TestPortalsEnabled = Config.Bind("Test", "TestPortale", false,
-                "Beim Laden einer Breitengrade-Welt (einmalig) einen Ring aus Portalen in jedes Biom um den Startpunkt aufstellen. " +
+                "Beim Laden einer Breitengrade-Welt (einmalig) einen Ring aus Portalen in jedes Biom um den Startpunkt aufstellen " +
+                "(Planetos: in jedes Biom außer Meadows und nach Essos und Sothoryos, fehlende werden nachgerüstet). " +
                 "Aus: schon aufgestellte Test-Portale werden abgebaut (selbst gebaute Portale bleiben).");
             TravelPortalsEnabled = Config.Bind("Test", "Reisepunkte", true,
                 "Zusätzlich je Band vier Reisepunkt-Portale (Fernwest, West, Ost, Fernost) im äußeren Ring am Start.");

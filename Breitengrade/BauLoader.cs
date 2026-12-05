@@ -12,7 +12,7 @@ namespace Breitengrade
     /// </summary>
     public static class BauLoader
     {
-        static MethodInfo s_build, s_layout, s_streets, s_hills;
+        static MethodInfo s_build, s_layout, s_streets, s_hills, s_clear;
         static string s_file;
 
         public static string Folder => Path.Combine(BepInEx.Paths.BepInExRootPath, "breitengrade_bau");
@@ -33,6 +33,7 @@ namespace Breitengrade
                 s_layout = type.GetMethod("Layout", BindingFlags.Public | BindingFlags.Static);
                 s_streets = type.GetMethod("Streets", BindingFlags.Public | BindingFlags.Static);
                 s_hills = type.GetMethod("Hills", BindingFlags.Public | BindingFlags.Static);
+                s_clear = type.GetMethod("Clear", BindingFlags.Public | BindingFlags.Static);
                 s_file = file;
                 Plugin.Log.LogInfo($"[Bau] Stadtbau-Modul geladen: {Path.GetFileName(file)}");
                 return s_build != null && s_layout != null;
@@ -50,6 +51,14 @@ namespace Breitengrade
         {
             if (!EnsureLoaded()) return 0;
             try { return (int)s_build.Invoke(null, new object[] { p }); }
+            catch (TargetInvocationException e) { throw e.InnerException ?? e; }
+        }
+
+        /// <summary>Alle Bauteile einer Stadt abräumen (entfernte Städte).</summary>
+        public static int Clear(CityBuilder.Plan p)
+        {
+            if (!EnsureLoaded() || s_clear == null) return 0;
+            try { return (int)s_clear.Invoke(null, new object[] { p }); }
             catch (TargetInvocationException e) { throw e.InnerException ?? e; }
         }
 

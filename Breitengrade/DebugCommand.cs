@@ -34,6 +34,9 @@ namespace Breitengrade
             new Terminal.ConsoleCommand("bg_rundgang", "Breitengrade: Fotos aller Städte  bg_rundgang [ab Nummer]",
                 args => PhotoTour.Command(args.Context, args.Args, true),
                 false, false, false, false, false, false, null, false, false, false);
+            new Terminal.ConsoleCommand("bg_intro", "Breitengrade: das Planetos-Intro noch einmal zeigen",
+                args => { PlanetosIntro.Show(); args.Context?.AddString("Planetos-Intro: Konsole schließen, dann blättern."); },
+                false, false, false, false, false, false, null, false, false, false);
             new Terminal.ConsoleCommand("bg_tp", "Breitengrade: Teleport  bg_tp X Z | bg_tp X Höhe Z | bg_tp Markierungsname",
                 args => MapTools.Teleport(args.Context, args.Args),
                 false, false, false, false, false, false, null, false, false, false);

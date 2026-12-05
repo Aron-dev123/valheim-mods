@@ -130,7 +130,7 @@ namespace Breitengrade
         /// <summary>Die großen Straßen nach King's Landing (gepflastert).</summary>
         static readonly (string, string)[] KingsRoads =
         {
-            ("King's Landing", "The Twins"), ("The Twins", "The Neck"), ("The Neck", "Winterfell"),
+            ("King's Landing", "The Twins"), ("The Twins", "Moat Cailin"), ("Moat Cailin", "Winterfell"),
             ("Winterfell", "Castle Black"), ("King's Landing", "Highgarden"), ("Highgarden", "Oldtown"),
             ("King's Landing", "Lannisport"), ("King's Landing", "Storm's End"), ("King's Landing", "Harrenhal"),
         };
@@ -454,6 +454,39 @@ namespace Breitengrade
                 }
             }
             return n;
+        }
+
+        /// <summary>
+        /// Schilder an umbenannte Städte anpassen (The Neck → Moat Cailin …); Schilder zu entfernten Städten
+        /// abbauen. Läuft bei jedem Laden, tut nur etwas, solange es alte Schilder gibt.
+        /// </summary>
+        public static void FixSigns()
+        {
+            if (ZDOMan.instance == null || ZNet.instance == null || !ZNet.instance.IsServer()) return;
+            var dict = HarmonyLib.Traverse.Create(ZDOMan.instance).Field("m_objectsByID").GetValue<IDictionary<ZDOID, ZDO>>();
+            if (dict == null) return;
+            int sign = "sign".GetStableHashCode(), renamed = 0, removed = 0;
+            long me = ZDOMan.GetSessionID();
+            foreach (var z in dict.Values.ToList())
+            {
+                if (z.GetPrefab() != sign || !z.GetBool(MageTower.BuildMarker)) continue;
+                string t = z.GetString(ZDOVars.s_text, "");
+                if (string.IsNullOrEmpty(t)) continue;
+                if (Planetos.Removed.Any(n => t.Contains(n)))
+                {
+                    if (!z.IsOwner()) z.SetOwner(me);
+                    ZDOMan.instance.DestroyZDO(z);
+                    removed++;
+                    continue;
+                }
+                string nt = t;
+                foreach (var kv in Planetos.Renamed) nt = nt.Replace(kv.Key, kv.Value);
+                if (nt == t) continue;
+                if (!z.IsOwner()) z.SetOwner(me);
+                z.Set(ZDOVars.s_text, nt);
+                renamed++;
+            }
+            if (renamed + removed > 0) Plugin.Log.LogInfo($"[Straßen] Wegweiser: {renamed} umbenannt, {removed} zu entfernten Städten abgebaut.");
         }
 
         static string Km(float m) => m >= 1000f ? $"{m / 1000f:0.0} km".Replace('.', ',') : $"{m:0} m";

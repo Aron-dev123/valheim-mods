@@ -52,7 +52,7 @@ Ashlands → Plains → Meadows → Swamp → Mistlands → Black Forest → Mou
   Spiel neu geladen werden. Befehle in `Valheim/BepInEx/claude/befehl.txt` (eine Zeile je Befehl)
   führt die Mod im Spiel aus und schreibt die Ergebnisse nach `antwort.txt`:
   `laden`, `neu Stadt` (abreißen und neu bauen), `foto Stadt [1,2,8]`, `kamera x y z bx by bz name`,
-  `tp Stadt`, `teile` (alle Bauteile mit Maßen), `staedte`. Das Spiel läuft dafür auch im Hintergrund weiter.
+  `tp Stadt`, `teile` (alle Bauteile mit Maßen), `staedte`, `intro` (Planetos-Intro zeigen und jede Folie fotografieren). Das Spiel läuft dafür auch im Hintergrund weiter.
 - Weltgröße höchstens 1,55: Größer würde Valheims Objektraster (512 × 512 Felder à 64 m)
   sprengen; dessen Speicherformat ist an mindestens acht Stellen fest darauf ausgelegt.
 - Leistungsprotokoll (`LeistungsProtokoll`): alle 15 Sekunden FPS, Objekte, Kreaturen und
@@ -70,6 +70,11 @@ Ashlands → Plains → Meadows → Swamp → Mistlands → Black Forest → Mou
   - außen Reisepunkte, je Band vier über die Breite verteilt („Plains Fernwest“, „Plains West“,
     „Plains Ost“, „Plains Fernost“ …).
   Alle Ziele werden auf der Karte markiert (`TestPortale`, `Reisepunkte`, `PortaleAufKarte`).
+  In **Planetos** stehen stattdessen in einem Ring (26 m) um den Tempel je ein Portal in jedes Biom außer Meadows
+  („Biome Swamp“, „Biome Deep North“ …) und in die anderen Kontinente („Continent Essos“, „Continent Sothoryos“).
+  Die Ziele liegen tief im Biom (250 m rundum dasselbe), flach und trocken, mindestens 400 m von Städten (Bosse) und
+  300 m von der Mauer, möglichst nah am Start (Kontinente: nah an deren Mitte). Fehlende Portale werden auch in
+  schon erstellten Welten nachgerüstet.
   Abgeschaltet baut die Mod alle von ihr aufgestellten Portale samt Kartenmarkierungen wieder ab;
   selbst gebaute Portale bleiben.
 - Die Bänder werden intern in Teilgebiete zerschnitten, damit Biom-Varianten
@@ -95,26 +100,56 @@ Biom-Karte von Planetos (Westeros, Essos, Sothoryos und die fernen Kontinente) a
 - Norden/Schnee → Deep North, Süden → Ashlands (Hauptinsel), Grasland → Meadows,
   nördliches Grasland → Black Forest, Wüste → Plains, Dschungel → Mistlands,
   Mountain als Streifen südlich der Mauer, ein paar Sümpfe in der Mitte (Essos, die Eng).
-- Der Startpunkt liegt in der Mitte von Westeros. Die Orte sind auf der Karte mit dem Haus-Symbol
-  markiert; hin kommt man mit `bg_tp Ortsname`.
+- Der Startpunkt liegt in der Mitte von Westeros. Jede Stadt hat genau einen Pin auf der Karte: das
+  Boss-Symbol, wenn dort ein Boss wacht, sonst das Haus (Hardhome, Thenn); hin kommt man mit `bg_tp Ortsname`.
+- **Intro**: Bei der ersten Ankunft eines Charakters in einer Planetos-Welt (gemerkt im Charakter je Welt;
+  bei einem neuen Charakter statt Valheims Video und Walküren-Text) kommen Folien mit Beispielbildern, die alle Regeln erklären: Städte, Schwierigkeit,
+  Bosse in den Städten, Schlüssel und Schatzhäuser, Wegweiser-Steine, die Mauer und (wenn Heldenpfad geladen
+  ist) die Heldenregeln mit den Werten aus dessen Einstellung. Blättern mit Pfeiltasten, A/D, Leertaste, Enter
+  oder Maustasten (die Figur bewegt sich dabei nicht); überspringen wie beim normalen Intro mit Esc → „Skip intro“. Solange die Folien offen sind,
+  wartet die Walküre. `bg_intro` zeigt sie jederzeit noch einmal. Die Bilder liegen in `Breitengrade/Intro/`.
 - **Schwerer**: Alle Gegner und Tiere (auch Bosse) haben dreifache Lebenspunkte und machen dreifachen
   Schaden (`GegnerLeben`, `GegnerSchaden` im Abschnitt Planetos, 1 = normal).
 - **Bosse**: Die Bosse leben in den Städten ihres Bioms und nur dort: Eikthyr in jeder Wiesen-Stadt,
   der Älteste im Schwarzwald, Bonemass im Sumpf, Moder in den Bergen, Yagluth in den Ebenen, die
-  Königin in den Nebellanden, Fader in den Aschlanden (im Tiefen Norden gibt es keinen). Jeder steht vor
-  der Schatzkammer der Stadt und lässt beim Tod zusätzlich zur normalen Beute einen Schlüssel fallen
-  (z. B. „Eikthyrs Schlüssel“). Der öffnet die Schatzkammern aller Städte dieses Bioms und wird nicht
-  verbraucht. Die alten Boss-Altäre entstehen nicht mehr; schon gebaute rufen keinen Boss mehr, und
-  Vegvisir-Steine markieren stattdessen die nächste Stadt mit dem Boss. Im Log unter `[Bosse]`.
-  Nach dem Kill erscheint die Schatzkammer dieser Stadt als Pin „Schatzkammer …“ auf der Karte; wer
-  einen Boss-Schlüssel im Inventar hat, bekommt die Kammern aller Städte dieses Bioms markiert.
+  Königin in den Nebellanden, Fader in den Aschlanden. Das Finale ist Kall Fimbulbringer, nur im Land of
+  Always Winter (Hardhome und Thenn haben keinen Boss). Jeder steht vor dem Schatzhaus der Stadt und
+  lässt beim Tod zusätzlich zur normalen Beute einen Schlüssel fallen (z. B. „Bonemass Key“). Der öffnet
+  die Schatzhäuser aller Städte dieses Bosses und wird nicht verbraucht. Kall hat drei Phasen: sein
+  Schlüssel fällt erst, wenn keine Phase mehr lebt. Die alten Boss-Altäre entstehen nicht mehr; schon
+  gebaute rufen keinen Boss mehr. Im Log unter `[Bosse]`.
+  Nach dem Kill wandert der Pin dieser Stadt (abgehakt) an die Tür des Schatzhauses: „Stadt Treasury“.
   Besiegte Bosse merkt sich die Mod je Welt (`staedte_<Welt-ID>.txt.bosse`): Wird die Stadt neu gebaut,
   kommt der Boss nicht wieder. In einer neuen Welt wacht in jeder Stadt wieder ein Boss.
-- **Die Mauer**: ein sehr hoher, schmaler Wall quer über Westeros (`MauerHoehe`, Standard 260 m),
+- **Wegweiser-Steine**: Am Startplatz steht ein Vegvisir; er deckt die Karte um alle Eikthyr-Städte
+  auf. In jedem Schatzhaus steht der Stein zum nächsten Boss (Eikthyr → Ältester → Bonemass → Moder →
+  Yagluth → Königin → Fader → Kall). Auch die alten Vegvisir-Steine in der Welt decken die Städte ihres
+  Bosses auf, statt einen Altar zu markieren. Alle Texte im Spiel sind englisch.
+  Die Vegvisir des Spiels gehören zu Orten; die Mod kopiert den Stein aus dem Ort und meldet ihn als
+  eigenes Objekt an (`BG_Wegstein_<Boss>`), damit er in Städten stehen und gespeichert werden kann.
+- **Die Mauer**: ein sehr hoher, schmaler Wall quer über Westeros (`MauerHoehe`, Standard 360 m),
   ohne Lücke von der West- bis zur Ostküste. Sie ist die Grenze: südlich Mountain, nördlich und
   oben Deep North. Auf der Mauer wächst nichts, es erscheinen keine Kreaturen und keine Locations.
+  Aus der Ferne ist sie genauso hoch wie aus der Nähe und ragt aus der Nähe nicht vor der echten Mauer heraus:
+  Valheim glättet im fernen Gelände (10-m-Raster) jeden Punkt, der über 10 m von einem Nachbarn abweicht, das
+  machte die Krone niedriger und den Fuß bis zu 10 m dicker. Die Mod rechnet die Punkte an der Mauer danach
+  neu und tastet die Mauer dort 4 m schmaler ab, damit die groben Flächen innerhalb der echten Mauer bleiben.
+  Berge an der Mauer bleiben etwa auf der Höhe von Castle Black (weiche Obergrenze: höchstens ca. 20 m
+  darüber, steigt um 15 cm je Meter Abstand und läuft zwischen 500 und 800 m aus; nie höher als 25 m
+  unter der Krone), und nördlich fällt das Land nicht mehr steil ab: es steigt bis an die Mauer auf die
+  Höhe der Südseite und fällt über ca. 350 m sanft ab. Bäume und Steine in schon erzeugten Gebieten setzt
+  die Mod auf den neuen Boden, einmal und nach jeder Änderung der Mauerhöhe (`.mauergelaende`,
+  `.mauerboden`).
   Bei Castle Black führt ein Tunnel durch die Mauer (Steinwände, Decke, Fackeln, Doppeltore an beiden
-  Enden); die Straßen nach Hardhome und Thenn laufen hindurch.
+  Enden); darüber ist die Mauer aus Steinen geschlossen (Krone und gestufte Flanken). Die Tore öffnet
+  nur Fader's Key. Die Straßen nach Hardhome und Thenn laufen hindurch.
+  Vor dem Tunnel steht die Burg Castle Black wie in der Serie direkt am Fuß der Mauer; die ganze Stadt
+  ist die Burg (120 × 100 m, kein Dorf davor). Eine Ringmauer aus Stein läuft von der Mauer um den
+  Burghof und an beiden Seiten wieder in die Mauer hinein (Tor mit Tortürmen im Süden, Ecktürme mit
+  Leuchtfeuern). Im Hof stehen der runde King's Tower neben dem Tunnel, das Schatzhaus mit Moder davor,
+  Speisesaal, Kaserne, Türme des Lord Commanders und des Maesters, Waffenkammer, Küche, Ställe und die
+  Ruine von Hardin's Tower; eine Holztreppe führt im Zickzack an der Mauer hinauf bis auf die Krone.
+  In älteren Welten zieht Castle Black einmal an die Mauer; das alte Dorf (Mole's Town) wird abgeräumt.
 - **Städte** an den Orten (nach einer Karte mit Ortsnamen), selbst gebaut aus Bauteilen wie das
   Magierhaus: eine eingeebnete Fläche (so groß wie früher eine Meadows-Stadt, große Orte größer),
   Stadtmauer mit Türmen und Toren, ein Straßenkreuz, Häuser in Blöcken und ein Wahrzeichen nach
@@ -122,13 +157,16 @@ Biom-Karte von Planetos (Westeros, Essos, Sothoryos und die fernen Kontinente) a
   King's Landing (Red Keep, Great Sept mit sieben Türmen, Dragonpit), Oldtown (gestufte Hightower
   mit Leuchtfeuer, Citadel), Meereen/Astapor/Old Ghis (Stufenpyramiden), Harrenhal (fünf riesige,
   teils zerfallene Türme), Vaes Dothrak (Horse Gate, Godsway, Zelte), Storm's End (Rundturm),
-  Braavos (Titan), Asshai (schwarzer Stein), Valyria/Yeen/Land of Fire (Ruinen), Hardhome und
-  Thenn (Hütten), The Neck (Pfahlbauten). Material und Dachform je Ort (Holz, dunkles Holz, Stein,
-  schwarzer Marmor, Grausten). Häuser in mehreren Formen (einfach, zweistöckig, L-Form,
+  Braavos (Titan), Asshai (schwarzer Stein), Valyria/Yeen/Ashlands (Ruinen), Hardhome und
+  Thenn (Hütten), Moat Cailin (Pfahlbauten). Material und Dachform je Ort (Holz, dunkles Holz, Stein,
+  schwarzer Marmor, Grausten; Lands of Always Winter ganz aus Kristall). Häuser in mehreren Formen (einfach, zweistöckig, L-Form,
   Wohnturm, mit Schornstein oder Vordach), mit Türen zur Straße und etwas Einrichtung; Fackeln an
   den Hauptstraßen, Brunnen und Marktstände am Platz. Alle Bauteile sind geschützt. Die Städte werden einmal je Welt
   geplant (`BepInEx/config/Breitengrade/staedte_<Welt-ID>.txt`) und dann eine pro Sekunde gebaut.
-  Auf der Karte hat jede Stadt ein Haus-Symbol.
+  Regionen sind keine Städte: The Neck heißt jetzt Moat Cailin, The Sorrows heißt Chroyane, Land of
+  Fire heißt Ashlands; The Red
+  Waste, Sothoryos und Ulthos gibt es nicht mehr (ihre Bauteile werden einmal abgeräumt, die Fläche
+  bleibt eben). Ashlands und Lands of Always Winter bleiben. In Städten gibt es keine Lava.
 - **Straßen** zwischen den Städten, direkt in die Geländetextur gemalt (keine Bauteile): die großen
   Straßen nach King's Landing (Kingsroad bis Castle Black, Roseroad bis Oldtown, Goldroad, nach
   Storm's End und Harrenhal) gepflastert, alle anderen als Feldweg. Die Wege werden um Wasser und
@@ -136,21 +174,25 @@ Biom-Karte von Planetos (Westeros, Essos, Sothoryos und die fernen Kontinente) a
   Stadtausgängen und alle 1,5 km stehen Wegweiser (Pfosten mit Schildern: Ziel, Pfeil, Entfernung).
   In den Städten: gepflasterte oder erdige Hauptstraßen und Platz, Gassen zwischen den Häusern,
   Gärten mit Zaun und Baum, Marktstände mit Dach, Bäume, Holzstapel, Banner an den Burgen.
-- **Schatzkammer**: Der erste große Saal einer Stadt mit Tür ist die Schatzkammer, verschlossen mit dem
-  Schlüssel des Bosses; vor der Tür brennen zwei Feuerschalen. Ohne solchen Saal steht ein
-  **Schatzturm** da (großer, heiler Rundturm mit Tür, Boden und Leuchtfeuer oben): in Hüttendörfern in
-  der Mitte, in The Neck einer der drei Türme von Moat Cailin. In Ruinenstädten steht die Burg noch heil,
-  in Old Ghis die große Pyramide. Darin stehen:
-  Truhen randvoll mit den Ressourcen des Bioms (Erze, Barren, Holz, Felle, Pflanzen, Saatgut,
-  Edelsteine, Münzen …, meist zwei bis drei volle Stapel je Sorte), je eine Truhe für jedes frühere
-  Biom und alle Werkbänke dieses Bioms und aller früheren, mit ihren Ausbauten (Werkbank, Schmiede,
-  Schmelzofen, Kessel mit Feuer, Handwerkertisch, Galdr-Tisch, Schwarzschmiede …). So kann man sich
-  nach dem Boss voll für das Biom ausrüsten. Weitere Säle der Stadt haben nur Truhen des Bioms und
-  sind ebenso verschlossen. Im Tiefen Norden (kein Boss) bewachen starke Gegner die offene Kammer:
-  fünf im Saal, zwei große vor dem Eingang, etwa zwei Drittel mit einem oder zwei Sternen.
-  Wird eine Stadt neu gebaut (`neu Stadt`), kommen Truhen und Werkbänke neu, der Boss nur, wenn er
-  noch nicht besiegt war. Nach diesem Update baut die Mod beim ersten Laden die 13 Städte neu, deren
-  Schatzkammer sich geändert hat (Hüttendörfer, The Neck, Ruinenstädte, Old Ghis, Storm's End).
+- **Schatzhaus**: Jede Stadt hat ein eigenes Schatzhaus aus Stein (zwei Stockwerke, Zinnen,
+  Feuerschalen), frei neben dem Wahrzeichen, abseits der Hauptstraßen, mit dem Tor zur Stadtmitte.
+  Es ist so groß, dass alles hineinpasst (die Mod probiert die Einrichtung vorher aus und baut es dann
+  ein Stück größer). Das Tor ist bis oben geschlossen und mit dem Schlüssel des Bosses verschlossen.
+  Darin stehen: Truhen randvoll mit den Ressourcen des Bioms (Erze, Barren, Holz, Felle, Pflanzen,
+  Saatgut, Edelsteine, Münzen …), je eine Truhe für jedes frühere Biom, alle Werkbänke dieses Bioms und
+  aller früheren voll ausgebaut (Grundwerkbänke zuerst; ohne Windmühle), Münzhaufen und der
+  Wegweiser-Stein zum nächsten Boss (die Vegvisire des Spiels stecken in anderen Orten; die Mod sucht
+  sie beim ersten Start einmal und merkt sich die Orte in `wegstein_orte.txt`). Säle und Türme sind wieder nur Säle und Türme.
+  Eine Werkbank zählt erst ab dem Biom, ab dem man auch die Werkbank hat, an der man sie baut
+  (Ofen, Spinnrad: Kunsthandwerkstisch, der zählt ab der Ebene; Hochofen ab der Ebene). Barrenstapel
+  als Schmuck nur, wenn ihr Metall zum Biom gehört. Vor der Ausgabe von Schmelzen und Köhlereien
+  bleibt Platz. Über dem Tor hängt ein Schild mit dem Namen des Schlüssels (z. B. „Eikthyr's Key“).
+  Vor dem Tor bleibt Platz für den Boss (dort steht kein Bau des Wahrzeichens).
+  Ausbauten stehen in Reichweite ihrer Werkbank, gemessen wie im Spiel (Blasebälge: 2 m). Passt etwas
+  trotz größerem Haus nicht, wächst das Haus nicht endlos weiter, sondern das Log nennt die Teile.
+  Hardhome und Thenn: das Schatzhaus ist offen, aber sehr starke Wachen (zwei Sterne) stehen drinnen
+  und davor. Wird eine Stadt neu gebaut (`neu Stadt`), kommen Truhen und Werkbänke neu, der Boss nur,
+  wenn er noch nicht besiegt war. Nach diesem Update baut die Mod beim ersten Laden alle Städte neu.
 - **Ruinen** haben keine Löcher: Die Bauteile sind stark beschädigt (Risse) und die Gebäude
   unterschiedlich hoch abgebrochen, ohne Dach. In normalen Städten zeigen einzelne Teile Altersspuren.
 - Die Biom-Karte (`Breitengrade/Planetos.biome.gz`) wird mit
@@ -160,7 +202,9 @@ Biom-Karte von Planetos (Westeros, Essos, Sothoryos und die fernen Kontinente) a
 ### Heldenpfad
 
 Eigene Regeln für Charaktere mit bestimmten Namen (`Namen` in
-`BepInEx/config/aron.valheim.heldenpfad.cfg`, Standard `Held`). Alle anderen Charaktere spielen normal.
+`BepInEx/config/aron.valheim.heldenpfad.cfg`, Standard `Held`). Jeder Name gilt auch mit Leerzeichen
+und einem Zusatzwort dahinter, Groß/Klein egal: `Held`, `Held a`, `held b` … (Valheim erlaubt keine Ziffern
+im Namen; ein ganzes Wort wie `Held Ragnar` zählt auch, `Helda` nicht). Alle anderen Charaktere spielen normal.
 
 - **Skills ohne Obergrenze**: Die Level steigen über 100 hinaus. Jedes Level kostet gleich viel
   Erfahrung, so viel wie Level 5 im normalen Spiel (`XpWieLevel`).
@@ -172,7 +216,10 @@ Eigene Regeln für Charaktere mit bestimmten Namen (`Namen` in
   Ausweichen, Schleichen), bleibt beim Wert von Level 100.
 - **Immer ausgeruht**: Der Rested-Buff läuft nie ab (`ImmerAusgeruht`).
 - **Skills beim Tod**: Der Held verliert keine Skill-Level, nur den Fortschritt zum nächsten Level
-  (`BeimTodBehalten`).
+  (`BeimTodBehalten` im Abschnitt Skills).
+- **Gegenstände beim Tod**: Der Held behält alles, was er dabei hat: kein Grabstein, die Ausrüstung bleibt
+  angelegt, keine Todesmarkierung auf der Karte (`BeimTodBehalten` im Abschnitt Inventar). Das Essen ist wie
+  im normalen Spiel weg.
 - **Boss-Kräfte dauerhaft**: Eine am Opferstein gewählte Kraft (Eikthyr, Ältester …) läuft nach dem
   Wirken nie ab, auch nicht nach Tod oder Neuladen (`KraefteDauerhaft`). Wirkt man später eine andere,
   bleiben die früheren ebenfalls aktiv (`KraefteStapeln`).
@@ -181,8 +228,18 @@ Eigene Regeln für Charaktere mit bestimmten Namen (`Namen` in
 - **Dauerhafte Werte pro Kill**: Jeder getötete Gegner gibt dauerhaft Leben, Ausdauer und Eitr, je
   nach Biom, in dem er stirbt: Meadows +1, Black Forest +2, Swamp und Ocean +3, Mountain +4,
   Plains +5, Mistlands +6, Ashlands +7, Deep North +8 (einstellbar). Gegner mit einem Stern geben das
-  Doppelte, mit zwei Sternen das Dreifache. Tiere wie Rehe und Hasen, gezähmte
-  Tiere und Trainingspuppen zählen nicht. Die Werte werden im Charakter gespeichert.
+  Doppelte, mit zwei Sternen das Dreifache. Tiere wie Rehe und Hasen zählen auch; gezähmte Tiere und
+  Trainingspuppen nicht. Es zählt jeder Gegner, den man in den letzten 20 Sekunden getroffen hat (auch
+  wenn er an Feuer, Gift oder Sturz stirbt). Kills ohne Bonus stehen mit Grund im Log. Die Werte werden
+  im Charakter gespeichert.
+- **Ressourcenpunkte gegen Skills**: Der Bonus aus Kills heißt im Spiel „resource points“. Am Startplatz steht
+  16 m westlich vom Tempel, außerhalb des Rings der Bosssteine, die „Hero Statue“ (Grausten-Sockel mit Runenstein).
+  Mit E öffnet sich ein Eingabefeld: Man gibt ein, wie viele Skill-Level man kaufen will. Jedes Level kostet 10
+  Punkte (`PunkteProLevel`) und gibt +1 Level in **jedem** Skill. Leben, Ausdauer und Eitr sinken um die Punkte,
+  aber nie unter 200 (`Mindestwert`, Grundwert ohne Essen); wer mehr eingibt, bekommt so viel wie möglich. Die Statue
+  steht nur auf dem eigenen Rechner (nicht gespeichert, jeder Spieler sieht seine eigene), abschaltbar mit `Statue`.
+- **Anzeige**: Oben rechts unter der Minikarte stehen in schwacher Schrift die Ressourcenpunkte des Helden
+  (`RessourcenAnzeige`).
 - **Inventar**: Ausrüstung nutzt sich nicht ab (`KeineHaltbarkeit`) und das Tragegewicht ist
   unbegrenzt (`UnbegrenztTragen`). Plätze und Stapelgrößen sind normal.
 - **Balken mit Höchstlänge** (für alle Charaktere): Die Balken für Leben, Ausdauer und Eitr wachsen nur bis
@@ -190,7 +247,7 @@ Eigene Regeln für Charaktere mit bestimmten Namen (`Namen` in
   gleich lang und die Striche rücken enger zusammen.
 - **Gärfass** (für alle): Met und Tränke sind nach einem halben Spieltag fertig (`DauerTage`, 0 = normal).
   Gilt auch für Fässer, die schon gären.
-- Konsolenbefehl `held`: Kills, Bonus, dauerhafte Boss-Kräfte und alle Skill-Level.
+- Konsolenbefehl `held`: Kills, Bonus, Ressourcenpunkte, dauerhafte Boss-Kräfte und alle Skill-Level.
 
 ## Voraussetzungen
 

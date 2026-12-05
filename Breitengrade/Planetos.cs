@@ -323,20 +323,78 @@ namespace Breitengrade
         /// Höhe der Mauer an dieser Stelle (Meter) oder NaN, wenn hier keine Mauer ist.
         /// Oben ca. 24 m breit, Flanken fast senkrecht, durchgehend von Küste zu Küste.
         /// </summary>
-        public static float WallHeight(float x, float z, float top)
+        public static float WallHeight(float x, float z, float top) => WallHeight(x, z, top, 0f);
+
+        /// <summary>
+        /// Wie oben, für grobe Gitter (ferne Landschaft, Punktabstand <paramref name="lodScale"/> Meter):
+        /// Die Mauer wird um 0,4 Punktabstände schmaler abgetastet. Das grobe Gitter verbindet seine Punkte
+        /// mit geraden Flächen; so bleibt die ferne Mauer überall knapp innerhalb der echten und ragt aus der
+        /// Nähe nicht vor ihr heraus (sonst wirkt sie zu dick und verdeckt die Treppe). Die Krone bleibt
+        /// trotzdem 16 m breit, also trifft jede Zeile des 10-m-Gitters sie mindestens einmal in voller Höhe.
+        /// Valheims Glättung des fernen Gitters macht WallTerrain danach rückgängig (Patch_HeightmapLodScale).
+        /// Der Tunnel fehlt dort (aus der Nähe schließen Steine die Mauer über dem Tunnel).
+        /// </summary>
+        public static float WallHeight(float x, float z, float top, float lodScale)
         {
             float dz = WallDistance(x, z);
+            float inset = lodScale > 1.5f ? lodScale * 0.4f : 0f;
+            dz += inset;
             if (dz > WallHalf + WallFlank) return float.NaN;
             float f = dz <= WallHalf ? 1f : 1f - Smooth((dz - WallHalf) / WallFlank);
             // Tunnel bei Castle Black: schmale Lücke, darin ist keine Mauer
             float tx = TunnelX;
-            if (!float.IsNaN(tx))
+            if (!float.IsNaN(tx) && inset == 0f)
             {
                 float dx = Math.Abs(x - tx);
                 if (dx < TunnelHalf) return float.NaN;
                 if (dx < TunnelHalf + TunnelEdge) f *= Smooth((dx - TunnelHalf) / TunnelEdge);
             }
             return top * f;
+        }
+
+        /// <summary>
+        /// Vorzeichenbehafteter Abstand (Meter) zur Mittellinie der Mauer: + nördlich, - südlich.
+        /// NaN außerhalb ihrer Länge.
+        /// </summary>
+        public static float WallSigned(float x, float z)
+        {
+            var r = Regions[0];
+            float u = r.U0 + (x / s_radius - r.X0) / r.Xs;
+            if (u < WallU0 - 1.5f || u > WallU1 + 1.5f) return float.NaN;
+            float v = r.V0 + (r.Z0 - z / s_radius) / r.Zs;
+            return (WallV - v) * r.Zs * s_radius;
+        }
+
+        /// <summary>Abstand von der Mittellinie bis zum Fuß der Flanke.</summary>
+        public const float WallOuter = WallHalf + WallFlank;
+
+        /// <summary>Halbe Breite der Mauerkrone.</summary>
+        public const float WallCrestHalf = WallHalf;
+
+        /// <summary>Höhe der Mauer (ohne Tunnel) im Abstand dz von der Mittellinie, mit der eingestellten Mauerhöhe.</summary>
+        public static float WallProfile(float dz)
+        {
+            dz = Math.Abs(dz);
+            if (dz > WallHalf + WallFlank) return 0f;
+            float f = dz <= WallHalf ? 1f : 1f - Smooth((dz - WallHalf) / WallFlank);
+            return Plugin.WallTop.Value * f;
+        }
+
+        /// <summary>
+        /// Abstand von der Mittellinie, an dem die Mauerflanke die Höhe h erreicht: dort beginnt die Mauer
+        /// für Gelände auf dieser Höhe (Fuß der Mauer).
+        /// </summary>
+        public static float FootDistance(float h)
+        {
+            float lo = WallHalf, hi = WallOuter;
+            if (h >= WallProfile(lo)) return lo;
+            if (h <= 0f) return hi;
+            for (int i = 0; i < 30; i++)
+            {
+                float mid = (lo + hi) / 2f;
+                if (WallProfile(mid) > h) lo = mid; else hi = mid;
+            }
+            return (lo + hi) / 2f;
         }
 
         /// <summary>Mitte (x) des Tunnels durch die Mauer bei Castle Black, NaN = kein Tunnel.</summary>
@@ -395,7 +453,7 @@ namespace Breitengrade
             ("The Dreadfort", 422f, 557f, Latitude.BlackForest),
             ("Winterfell", 347f, 567f, Latitude.BlackForest),
             ("White Harbor", 380f, 637f, Latitude.BlackForest),
-            ("The Neck", 305f, 690f, Latitude.Swamp),
+            ("Moat Cailin", 305f, 690f, Latitude.Swamp),
             ("The Twins", 329f, 733f, Latitude.Meadows),
             ("Pyke", 235f, 768f, Latitude.Meadows),
             ("The Eyrie", 410f, 762f, Latitude.Meadows),
@@ -415,7 +473,7 @@ namespace Breitengrade
             ("Pentos", 566f, 867f, Latitude.Meadows),
             ("Qohor", 752f, 866f, Latitude.Meadows),
             ("Myr", 600f, 953f, Latitude.Meadows),
-            ("The Sorrows", 700f, 955f, Latitude.Swamp),
+            ("Chroyane", 700f, 955f, Latitude.Swamp),
             ("Lys", 570f, 1044f, Latitude.Meadows),
             ("Volantis", 728f, 1051f, Latitude.Meadows),
             ("Valyria", 817f, 1185f, Latitude.Meadows),
@@ -423,17 +481,14 @@ namespace Breitengrade
             ("Meereen", 1007f, 1000f, Latitude.Plains),
             ("Astapor", 972f, 1080f, Latitude.Plains),
             ("Old Ghis", 988f, 1146f, Latitude.Plains),
-            ("The Red Waste", 1230f, 1040f, Latitude.Plains),
             ("Qarth", 1268f, 1143f, Latitude.Plains),
             ("Samyriana", 1322f, 963f, Latitude.Plains),
             ("Port of Ibben", 1193f, 612f, Latitude.BlackForest),
             ("Yin", 1438f, 1217f, Latitude.Meadows),
-            // Sothoryos, Ulthos und Süden
+            // Süden (Sothoryos, Ulthos: nur noch Yeen und Asshai)
             ("Asshai", 1628f, 1362f, Latitude.Plains),
-            ("Sothoryos", 1036f, 1386f, Latitude.Mistlands),
             ("Yeen", 930f, 1500f, Latitude.Mistlands),
-            ("Ulthos", 1736f, 1460f, Latitude.Mistlands),
-            ("Land of Fire", 1250f, 1760f, Latitude.AshLands),
+            ("Ashlands", 1250f, 1760f, Latitude.AshLands),
         };
 
         /// <summary>
@@ -458,10 +513,8 @@ namespace Breitengrade
             ["Qarth"] = 12,
             ["Asshai"] = 12,
             ["Yeen"] = 14,
-            ["Sothoryos"] = 10,
-            ["Ulthos"] = 10,
             ["Castle Black"] = 8,
-            ["Land of Fire"] = 16,
+            ["Ashlands"] = 16,
         };
 
         /// <summary>Frühere deutsche Portalnamen → englische Namen (für schon erstellte Welten).</summary>
@@ -472,7 +525,7 @@ namespace Breitengrade
             ["Jenseits der Mauer"] = "Beyond the Wall",
             ["Hartheim"] = "Hardhome",
             ["Schwarze Festung"] = "Castle Black",
-            ["Die Eng"] = "The Neck",
+            ["Die Eng"] = "Moat Cailin",
             ["Hohenehr"] = "The Eyrie",
             ["Schnellwasser"] = "Riverrun",
             ["Casterly Stein"] = "Casterly Rock",
@@ -480,11 +533,28 @@ namespace Breitengrade
             ["Rosengarten"] = "Highgarden",
             ["Altsass"] = "Oldtown",
             ["Sonnspeer"] = "Sunspear",
-            ["Sumpf von Essos"] = "The Sorrows",
+            ["Sumpf von Essos"] = "Chroyane",
             ["Rote Wüste"] = "The Red Waste",
-            ["Feuerland"] = "Land of Fire",
+            ["Feuerland"] = "Ashlands",
+            ["Land of Fire"] = "Ashlands",
             ["Die Mauer"] = "The Wall",
         };
+
+        /// <summary>Umbenannte Städte (Regionen → echter Ort darin): alter Name → neuer Name.</summary>
+        public static readonly System.Collections.Generic.Dictionary<string, string> Renamed =
+            new System.Collections.Generic.Dictionary<string, string>
+        {
+            ["The Neck"] = "Moat Cailin",
+            ["The Sorrows"] = "Chroyane",
+            ["Land of Fire"] = "Ashlands",
+        };
+
+        /// <summary>Entfernte Städte (waren Regionen, keine Orte). Ihre Bauteile werden einmal abgeräumt.</summary>
+        public static readonly System.Collections.Generic.HashSet<string> Removed =
+            new System.Collections.Generic.HashSet<string> { "The Red Waste", "Sothoryos", "Ulthos", MolesTown };
+
+        /// <summary>Das frühere Dorf vor Castle Black (die Stadt ist an die Mauer gezogen, siehe CityBuilder).</summary>
+        public const string MolesTown = "Mole's Town";
 
         /// <summary>Startpunkt und Magierturm in der Mitte von Westeros.</summary>
         public const float SpawnU = 335f, SpawnV = 862f, MageU = 300f, MageV = 828f;

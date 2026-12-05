@@ -15,3 +15,6 @@ Directory.Build.user.props
 *.fwl
 *.db
 *.fch
+
+# Fertige Mod-Pakete für Freunde (gebaute DLLs, nicht ins Repo)
+pakete/

@@ -100,6 +100,7 @@ namespace Breitengrade.Bau
             s_towns[p.Name] = t;
             var s = StyleOf(p);
             var c = new Vector3(p.X, p.H, p.Z);
+            if (s.Mark == Mark.CastleBlack) return t; // nur die Burg (CastleBlack.cs), keine Gassen und Häuser
             float inner = Layout(p).inner;
             bool paved = Layout(p).paved;
             var rng = new System.Random(CityBuilder.Seed(p) ^ 0x2F6E);
@@ -394,12 +395,8 @@ namespace Breitengrade.Bau
             var spot = SafeSpot(p);
             PointsOfInterest.PinPositions[p.Name] = spot;
             Plugin.Log.LogInfo($"[Bau] Ankunft {p.Name}: {spot.x:0} {spot.z:0} ({Flat(spot - new Vector3(p.X, 0f, p.Z)).magnitude:0} m von der Mitte)");
-            var map = Minimap.instance;
-            if (map == null) return;
-            var pins = HarmonyLib.Traverse.Create(map).Field("m_pins").GetValue<List<Minimap.PinData>>();
-            if (pins == null) return;
-            foreach (var pin in pins)
-                if (pin.m_name == p.Name && pin.m_type == Minimap.PinType.Icon1) pin.m_pos = spot;
+            // ein Pin je Stadt (Boss-Symbol oder Haus), nach dem Sieg an der Schatzkammer
+            BossPlacement.RefreshPins(p.Name, true);
         }
 
         // ---------------------------------------------------------------- Häuser bauen

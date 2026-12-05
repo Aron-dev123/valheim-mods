@@ -184,10 +184,6 @@ namespace Breitengrade.Bau
                     GreatHall(c, 20f, 10f, c.y, house, HallKind.Longhall);
                     Reserve(c, 14f);
                     break;
-                case "Castle Black":
-                    WithRuin(0.6f, () => TowerAt(c + new Vector3(-24f, 0f, -14f), 7f, 6, keep, false)); // Hardin's Tower
-                    Reserve(c + new Vector3(-24f, 0f, -14f), 6f);
-                    break;
                 case "Winterfell":
                     // Eingang zur Gruft: Treppe hinab, Statuen der Könige des Nordens mit Wolfsfellen
                     var crypt = c + new Vector3(-34f, 0f, 16f);
@@ -202,8 +198,8 @@ namespace Breitengrade.Bau
                     }
                     Reserve(crypt, 9f);
                     break;
-                case "The Neck":
-                    // Moat Cailin: drei Türme; zwei verfallen, im dritten (heil) liegt die Schatzkammer
+                case "Moat Cailin":
+                    // Moat Cailin: drei Türme; zwei verfallen, der dritte heil
                     {
                         var offs = new[] { new Vector3(R * 0.55f, 0f, -R * 0.2f), new Vector3(R * 0.6f, 0f, R * 0.1f), new Vector3(R * 0.45f, 0f, R * 0.35f) };
                         TreasureTower(c + offs[0], KitOf(Mat.Stone));
@@ -400,6 +396,6 @@ namespace Breitengrade.Bau
                 Decor(new[] { "YggaShoot_small1", "YggaShoot1", "SwampTree1", "Beech_small1" }, p + new Vector3(0f, 0f, 0f), (float)s_rng.NextDouble() * 360f);
         }
 
-        static bool JungleRuins(string name) => name == "Sothoryos" || name == "Yeen" || name == "Ulthos" || name == "The Sorrows";
+        static bool JungleRuins(string name) => name == "Sothoryos" || name == "Yeen" || name == "Ulthos" || name == "Chroyane";
     }
 }

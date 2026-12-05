@@ -25,6 +25,9 @@
     <Reference Include="Splatform" HintPath="$(ValheimManaged)\Splatform.dll" Private="false" />
     <Reference Include="Unity.TextMeshPro" HintPath="$(ValheimManaged)\Unity.TextMeshPro.dll" Private="false" />
     <Reference Include="UnityEngine.UI" HintPath="$(ValheimManaged)\UnityEngine.UI.dll" Private="false" />
+    <Reference Include="UnityEngine.UIModule" HintPath="$(ValheimManaged)\UnityEngine.UIModule.dll" Private="false" />
+    <Reference Include="UnityEngine.ImageConversionModule" HintPath="$(ValheimManaged)\UnityEngine.ImageConversionModule.dll" Private="false" />
+    <Reference Include="UnityEngine.TextRenderingModule" HintPath="$(ValheimManaged)\UnityEngine.TextRenderingModule.dll" Private="false" />
     <Reference Include="UnityEngine.ScreenCaptureModule" HintPath="$(ValheimManaged)\UnityEngine.ScreenCaptureModule.dll" Private="false" />
     <Reference Include="UnityEngine.PhysicsModule" HintPath="$(ValheimManaged)\UnityEngine.PhysicsModule.dll" Private="false" />
     <Reference Include="BepInEx" HintPath="$(BepInExCore)\BepInEx.dll" Private="false" />
@@ -34,6 +37,8 @@
   <!-- Planetos-Biomkarte (erzeugt mit tools/PlanetosKarte/umwandeln.py) -->
   <ItemGroup>
     <EmbeddedResource Include="Planetos.biome.gz" LogicalName="Breitengrade.Planetos.biome.gz" />
+    <!-- Bilder für das Planetos-Intro (Screenshots aus dem Spiel, 1280 × 720) -->
+    <EmbeddedResource Include="Intro\*.jpg" LogicalName="Breitengrade.Intro.%(Filename).jpg" />
   </ItemGroup>
 
   <!-- Nach jedem Build die fertige DLL direkt in den BepInEx-plugins-Ordner kopieren. -->

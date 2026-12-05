@@ -560,6 +560,27 @@ namespace Breitengrade
         static bool Prefix(WearNTear __instance) => !(State.Active && MageTower.IsProtected(__instance));
     }
 
+    /// <summary>
+    /// Schon beim Treffer abfangen (vor dem Netz-Aufruf): Bosse und Monster beschädigen unsere Bauten nicht,
+    /// auch keine Treffer-Effekte. Ein Boss-Treffer wird einmal ins Log geschrieben (zum Prüfen).
+    /// </summary>
+    [HarmonyPatch(typeof(WearNTear), nameof(WearNTear.Damage))]
+    static class Patch_WntHit
+    {
+        static bool s_logged;
+
+        static bool Prefix(WearNTear __instance, HitData hit)
+        {
+            if (!State.Active || !MageTower.IsProtected(__instance)) return true;
+            if (!s_logged && hit != null && hit.GetAttacker() is Character a && a.IsBoss())
+            {
+                s_logged = true;
+                Plugin.Log.LogInfo($"[Schutz] Treffer von {a.m_name} auf {__instance.name} abgefangen (Stadtbauten nehmen keinen Schaden).");
+            }
+            return false;
+        }
+    }
+
     [HarmonyPatch(typeof(WearNTear), nameof(WearNTear.ApplyDamage))]
     static class Patch_WntApplyDamage
     {

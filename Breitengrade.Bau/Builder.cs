@@ -14,7 +14,7 @@ namespace Breitengrade.Bau
     {
         // ---------------------------------------------------------------- Stile
 
-        public enum Mat { Wood, Dark, Stone, Marble, Grausten }
+        public enum Mat { Wood, Dark, Stone, Marble, Grausten, Crystal }
 
         public enum Mark
         {
@@ -45,16 +45,16 @@ namespace Breitengrade.Bau
         static readonly Dictionary<string, Style> Styles = new Dictionary<string, Style>
         {
             // Jenseits der Mauer und der Norden
-            ["Lands of Always Winter"] = St(Mark.Huts, rings: 0, houses: 0.5f, house: Mat.Dark),
+            ["Lands of Always Winter"] = St(Mark.Huts, rings: 0, houses: 0.5f, wall: Mat.Crystal, house: Mat.Crystal, keep: Mat.Crystal),
             ["Thenn"] = St(Mark.Huts, rings: 0, houses: 0.7f, house: Mat.Dark),
             ["Hardhome"] = St(Mark.Hardhome, wall: Mat.Wood, house: Mat.Wood, rings: 1, wallRows: 2),
-            ["Castle Black"] = St(Mark.CastleBlack, rings: 0, house: Mat.Wood, houses: 0.6f),
+            ["Castle Black"] = St(Mark.CastleBlack, rings: 0, house: Mat.Wood, houses: 0f), // alles in der Burg (CastleBlack.cs)
             ["Deepwood Motte"] = St(Mark.Castle, wall: Mat.Wood, house: Mat.Wood, keep: Mat.Wood, wallRows: 2),
             ["Karhold"] = St(Mark.Castle, house: Mat.Dark),
             ["The Dreadfort"] = St(Mark.Castle, house: Mat.Dark, wallRows: 4),
             ["Winterfell"] = St(Mark.Winterfell, house: Mat.Dark, rings: 2, wallRows: 4, levels: 2),
             ["White Harbor"] = St(Mark.Castle, house: Mat.Stone, levels: 2),
-            ["The Neck"] = St(Mark.Stilts, rings: 0, house: Mat.Wood, houses: 0.6f),
+            ["Moat Cailin"] = St(Mark.Stilts, rings: 0, house: Mat.Wood, houses: 0.6f),
             // Westeros
             ["The Twins"] = St(Mark.Twins, rings: 1),
             ["Pyke"] = St(Mark.Pyke, rings: 0, house: Mat.Dark, houses: 0.5f),
@@ -78,7 +78,7 @@ namespace Breitengrade.Bau
             ["Lys"] = St(Mark.Castle, house: Mat.Marble, pitched: false),
             ["Volantis"] = St(Mark.Concentric, rings: 2, wall: Mat.Marble, house: Mat.Stone, pitched: false, levels: 2),
             ["Valyria"] = St(Mark.Ruins, wall: Mat.Marble, house: Mat.Marble, keep: Mat.Marble, pitched: false, ruin: 0.55f),
-            ["The Sorrows"] = St(Mark.Ruins, house: Mat.Stone, pitched: false, ruin: 0.5f, houses: 0.6f),
+            ["Chroyane"] = St(Mark.Ruins, house: Mat.Stone, pitched: false, ruin: 0.5f, houses: 0.6f),
             // Essos
             ["Vaes Dothrak"] = St(Mark.Tents, rings: 0, house: Mat.Dark),
             ["Meereen"] = St(Mark.Pyramid, house: Mat.Stone, pitched: false, levels: 2),
@@ -94,7 +94,7 @@ namespace Breitengrade.Bau
             ["Sothoryos"] = St(Mark.Ruins, wall: Mat.Marble, house: Mat.Stone, keep: Mat.Marble, pitched: false, ruin: 0.5f),
             ["Yeen"] = St(Mark.Ruins, wall: Mat.Marble, house: Mat.Marble, keep: Mat.Marble, pitched: false, ruin: 0.4f),
             ["Ulthos"] = St(Mark.Ruins, house: Mat.Stone, pitched: false, ruin: 0.5f),
-            ["Land of Fire"] = St(Mark.Ruins, wall: Mat.Grausten, house: Mat.Grausten, keep: Mat.Grausten, pitched: false, ruin: 0.45f),
+            ["Ashlands"] = St(Mark.Ruins, wall: Mat.Grausten, house: Mat.Grausten, keep: Mat.Grausten, pitched: false, ruin: 0.45f),
         };
 
         static Style Round(this Style s) { s.RoundTowers = true; return s; }
@@ -159,13 +159,20 @@ namespace Breitengrade.Bau
                 case Mat.Marble:
                     k.Door = Pick("wood_gate"); k.DoorTop = Pick("blackmarble_tile_wall_1x1");
                     break;
+                case Mat.Crystal:
+                    // Kristallwände sind nur 1 m breit: die Türlücke wird so breit wie das Tor (Side/Box)
+                    k.Door = Pick("darkwood_gate"); k.DoubleDoor = true;
+                    k.DoorTop = Pick("crystal_wall_1x1", "stone_wall_1x1");
+                    break;
                 case Mat.Grausten:
                     k.Corner = PickAny("Piece_grausten_pillarbase_medium", "stone_pillar");
                     k.Door = Pick("darkwood_gate"); k.DoubleDoor = true;
+                    k.DoorTop = Pick("stone_wall_1x1", "Piece_grausten_wall_1x2"); // über dem Tor keine Lücke
                     break;
                 default:
                     k.Corner = PickAny("stone_pillar");
                     k.Door = Pick("darkwood_gate"); k.DoubleDoor = true;
+                    k.DoorTop = Pick("stone_wall_1x1"); // über dem Tor keine Lücke
                     break;
             }
             return k;
@@ -194,6 +201,17 @@ namespace Breitengrade.Bau
                         Roof = Pick("darkwood_roof_45"), Pillar = PickAny("blackmarble_column_1", "stone_pillar"),
                         Merlon = Pick("blackmarble_tile_wall_1x1", "stone_wall_1x1"),
                     };
+                case Mat.Crystal:
+                    {
+                        // Lands of Always Winter: Wände, Zinnen und Türme aus Kristall, flache Dächer aus Stein
+                        var crystal = Pick("crystal_wall_1x1");
+                        if (crystal == null) return KitBase(Mat.Stone);
+                        return new Kit
+                        {
+                            Wall = crystal, Floor = Pick("stone_floor_2x2"), Roof = null,
+                            Pillar = PickAny("stone_pillar"), Merlon = crystal,
+                        };
+                    }
                 case Mat.Grausten:
                     return new Kit
                     {
@@ -258,6 +276,7 @@ namespace Breitengrade.Bau
             s_reserved.Clear();
             s_rings.Clear();
             ResetTreasure();
+            s_treasurySpot = null;
 
             var c = new Vector3(plan.X, plan.H, plan.Z);
             float R = plan.R;
@@ -290,11 +309,19 @@ namespace Breitengrade.Bau
             else BuildTown(style, plan, c, houseKit);
             try { Docks(plan); } catch (Exception e) { Plugin.Log.LogWarning($"[Bau] Hafen {plan.Name}: {e.Message}"); }
             if (style.Mark == Mark.CastleBlack)
+            {
                 try { WallTunnel(plan); } catch (Exception e) { Plugin.Log.LogWarning($"[Bau] Tunnel: {e.Message}"); }
-            try { FallbackTreasure(); } catch (Exception e) { Plugin.Log.LogWarning($"[Bau] Schatz {plan.Name}: {e}"); }
+            }
             Plugin.Log.LogInfo($"[Bau] {plan.Name}: {TreasureSummary()}");
             try { MovePin(plan); } catch (Exception e) { Plugin.Log.LogWarning($"[Bau] Markierung {plan.Name}: {e.Message}"); }
             return s_count;
+        }
+
+        /// <summary>Alle Bauteile, Wachen und Bosse einer Stadt abräumen (entfernte Städte).</summary>
+        public static int Clear(CityBuilder.Plan plan)
+        {
+            s_occupied.Clear();
+            return ClearOld(plan);
         }
 
         /// <summary>
@@ -320,12 +347,20 @@ namespace Breitengrade.Bau
             if (dict == null) return 0;
             float r = p.R + 25f;
             long me = ZDOMan.GetSessionID();
+            float kx0 = 0f, kx1 = 0f, kz0 = 0f, kz1 = 0f;
+            bool keep = false, isCb = p.Name == "Castle Black";
+            try { keep = KeepRect(out kx0, out kx1, out kz0, out kz1); } catch (Exception) { } // ältere Hauptmod
+            if (isCb && keep) ClearKeepVegetation();
             var doomed = dict.Values.Where(z =>
             {
                 var pos = z.GetPosition();
                 float dx = pos.x - p.X, dz = pos.z - p.Z;
+                bool inKeep = keep && pos.y < 1000f && InKeep(pos, kx0, kx1, kz0, kz1);
+                // das alte Dorf vor Castle Black (Mole's Town) räumt die Burg nicht mit ab
+                if (!isCb && inKeep) return false;
                 bool area = dx * dx + dz * dz < r * r ||
-                            (p.Name == "Castle Black" && Planetos.InTunnel(pos.x, pos.z, 12f)); // Tunnel durch die Mauer
+                            (isCb && Planetos.InTunnel(pos.x, pos.z, 12f)) || // Tunnel durch die Mauer
+                            (isCb && inKeep);                                 // Burg an der Mauer
                 return area && (z.GetBool(MageTower.BuildMarker) || z.GetBool(GuardMarker));
             }).ToList();
             foreach (var z in doomed)
@@ -355,6 +390,7 @@ namespace Breitengrade.Bau
             int rows = 3;
             float top = y + rows * k.Wall.Height;                    // 6 m hoch
             float z0 = wz - len, z1 = wz + len;
+            string fader = BossPlacement.Bosses.First(b => b.Prefab == "Fader").Key;
 
             // Seitenwände
             foreach (float s in new[] { -1f, 1f })
@@ -373,16 +409,62 @@ namespace Breitengrade.Bau
                 for (float fy = k.Door.Height; fy < top - y - 0.05f; fy += k.Merlon.Height)
                     for (float fo = -gw + k.Merlon.Width / 2f; fo < gw; fo += k.Merlon.Width)
                         Put(k.Merlon, new Vector3(tx + fo, y + fy, zm), 0f, 0.3f);
-                // Scharniere außen, wie bei den Stadttoren
+                // Scharniere außen, wie bei den Stadttoren; verschlossen: nur Faders Schlüssel öffnet
                 Put(k.Door, new Vector3(tx + gw / 2f, y, zm), 0f, 0.2f);
+                s_lastPut?.Set(LockTag, fader);
                 Put(k.Door, new Vector3(tx - gw / 2f, y, zm), 180f, 0.2f);
+                s_lastPut?.Set(LockTag, fader);
             }
+
+            // Über dem Tunnel normale Mauer: Krone und gestufte Flanken aus Stein bis auf die Tunneldecke
+            WallAboveTunnel(tx, wz, top + k.Floor.Height, k);
 
             // Fackeln innen an beiden Seiten
             for (float z = z0 + 6f; z < z1 - 3f; z += 10f)
                 foreach (float s in new[] { -1f, 1f })
                     Decor(new[] { "piece_groundtorch", "piece_groundtorch_wood" }, new Vector3(tx + s * (half - 1.2f), y, z));
             s_water = water;
+        }
+
+        /// <summary>
+        /// Schließt die Lücke im Gelände über dem Tunnel: Platten auf der Krone und an beiden Seiten
+        /// gestufte Wände mit Absätzen, die dem Profil der Mauer folgen, bis hinunter auf die Tunneldecke.
+        /// </summary>
+        static void WallAboveTunnel(float tx, float wz, float ceil, Kit k)
+        {
+            var wall = k.Wall; var floor = k.Floor; var small = k.Merlon;
+            if (wall == null || floor == null) return;
+            float hw = Planetos.TunnelHalf + Planetos.TunnelEdge + 1.5f; // reicht beidseits ins Gelände
+            float crest = Planetos.WallProfile(0f);
+            if (crest <= ceil + 0.5f) return;
+            float ch = Planetos.WallCrestHalf;
+            const float step = 2f;
+            int pieces = s_count;
+            // Krone
+            Tiles(new Vector3(tx, crest - floor.Height, wz), 2f * hw, 2f * ch + step, crest - floor.Height, floor);
+            foreach (float s in new[] { -1f, 1f })
+            {
+                for (float a = ch; a < Planetos.WallOuter; a += step)
+                {
+                    float hi = Planetos.WallProfile(a);
+                    if (hi <= ceil + 0.05f) break;
+                    float lo = Math.Max(ceil, Planetos.WallProfile(a + step));
+                    // Absatz (Oberkante hi) über diesem Streifen
+                    Tiles(new Vector3(tx, hi - floor.Height, wz + s * (a + step / 2f)), 2f * hw, step, hi - floor.Height, floor);
+                    // senkrechte Wand an der Außenkante, von oben nach unten (unten Rest aus kleinen Steinen)
+                    float zf = wz + s * (a + step);
+                    float yy = hi - wall.Height;
+                    for (; yy >= lo - 0.01f; yy -= wall.Height)
+                        for (float x = -hw + wall.Width / 2f; x < hw; x += wall.Width)
+                            Put(wall, new Vector3(tx + x, yy, zf), 0f, 0.5f);
+                    float rest = yy + wall.Height - lo;
+                    if (rest > 0.05f && small != null)
+                        for (float y2 = lo; y2 < lo + rest - 0.05f; y2 += Math.Max(0.5f, small.Height))
+                            for (float x = -hw + small.Width / 2f; x < hw; x += small.Width)
+                                Put(small, new Vector3(tx + x, y2, zf), 0f, 0.5f);
+                }
+            }
+            Plugin.Log.LogInfo($"[Bau] Mauer über dem Tunnel geschlossen: {s_count - pieces} Steine (Krone {crest:0} m, Decke {ceil:0} m).");
         }
 
         /// <summary>Platz für etwas Großes freihalten (dort keine Häuser).</summary>
@@ -398,8 +480,18 @@ namespace Breitengrade.Bau
 
         static void Landmark(Style s, Vector3 c, float R, Kit wall, Kit house, Kit keep)
         {
-            LandmarkCore(s, c, R, wall, house, keep);
-            if (s_plan != null) NamedExtras(s_plan.Name, s, c, R, wall, house, keep);
+            s_lmOcc.Clear();
+            s_rings.Clear();
+            s_lmRec = true;
+            try
+            {
+                LandmarkCore(s, c, R, wall, house, keep);
+                if (s_plan != null) NamedExtras(s_plan.Name, s, c, R, wall, house, keep);
+            }
+            finally { s_lmRec = false; }
+            // eigenes Schatzhaus (frei neben dem Wahrzeichen)
+            try { TreasuryHouse(s, c, R); }
+            catch (Exception e) { Plugin.Log.LogWarning($"[Bau] Schatzhaus {s_plan?.Name}: {e}"); }
         }
 
         static void LandmarkCore(Style s, Vector3 c, float R, Kit wall, Kit house, Kit keep)
@@ -631,12 +723,9 @@ namespace Breitengrade.Bau
                     break;
 
                 case Mark.CastleBlack:
-                    // Holzbauten und der King's Tower aus Stein
-                    TowerAt(c + new Vector3(-12f, 0f, 10f), 8f, 6, keep, true);
-                    Box(c + new Vector3(10f, 0f, 8f), 20f, 10f, c.y, 1, KitOf(Mat.Wood), door: true, pitched: true, merlons: false);
-                    GreatHall(c + new Vector3(10f, 0f, 8f), 20f, 10f, c.y, KitOf(Mat.Wood), HallKind.Common);
-                    Box(c + new Vector3(8f, 0f, -12f), 16f, 8f, c.y, 1, KitOf(Mat.Wood), door: true, pitched: true, merlons: false);
-                    Reserve(c, 26f);
+                    // Die ganze Stadt ist die Burg an der Mauer (CastleBlack.cs), samt Schatzhaus und Moder
+                    try { CastleBlackKeep(); }
+                    catch (Exception e) { Plugin.Log.LogWarning($"[Bau] Burg Castle Black: {e.Message}"); }
                     break;
 
                 case Mark.Hardhome:
@@ -668,15 +757,15 @@ namespace Breitengrade.Bau
                     break;
 
                 case Mark.Ruins:
-                    // die Burg steht noch (Schatzkammer mit Tür), die Stadt drumherum ist verfallen
+                    // die Burg steht noch, die Stadt drumherum ist verfallen
                     WithRuin(-1f, () => Castle(c, 22f, 18f, keep, 3, true));
                     Reserve(c, 20f);
                     break;
 
                 case Mark.Huts:
                 case Mark.Stilts:
-                    // Schatzturm in der Mitte (The Neck: einer der Türme von Moat Cailin, siehe NamedExtras)
-                    if (s_plan == null || s_plan.Name != "The Neck") TreasureTower(c, keep);
+                    // Turm in der Mitte (Moat Cailin: drei Türme, siehe NamedExtras)
+                    if (s_plan == null || s_plan.Name != "Moat Cailin") TreasureTower(c, keep);
                     break;
 
                 default:
@@ -785,7 +874,10 @@ namespace Breitengrade.Bau
                 for (int row = 0; row < rows; row++)
                 {
                     // Toröffnung im südlichsten Stück, zwei Reihen hoch
-                    if (i == gap && row * wall.Height < 3.9f && r > 3f) continue;
+                    // schmale Wandteile (Kristall): auch die Nachbarstücke frei, sonst passt keine Tür hindurch
+                    int di = Math.Min(Math.Abs(i - gap), sides - Math.Abs(i - gap));
+                    bool inGap = di == 0 || (wall.Width < 1.9f && di <= 1);
+                    if (inGap && row * wall.Height < 3.9f && r > 3f) continue;
                     Put(wall, new Vector3(mid.x, c.y + row * wall.Height, mid.z), yaw, (row + 1f) / rows);
                 }
                 // Zinnen
@@ -1076,7 +1168,7 @@ namespace Breitengrade.Bau
             Vector3 p = alongX ? new Vector3(c.x + o, y0, c.z + dz * d / 2f) : new Vector3(c.x + dx * w / 2f, y0, c.z + o);
             float yaw = alongX ? 0f : 90f;
             var dirAlong = alongX ? Vector3.right : Vector3.forward;
-            bool dbl = k.DoubleDoor && k.Door != null && seg >= 2f * k.Door.Width - 0.1f;
+            bool dbl = k.DoubleDoor && k.Door != null && (seg >= 2f * k.Door.Width - 0.1f || wall.Width < 1.9f);
             float doorW = k.Door != null ? k.Door.Width * (dbl ? 2f : 1f) : 2f, doorH = k.Door != null ? k.Door.Height : 3f;
             // Füllteile neben dem Tor, wenn das Wandstück breiter ist
             if (seg > doorW + 0.4f && k.Merlon != null)
@@ -1100,10 +1192,12 @@ namespace Breitengrade.Bau
             if (k.Door == null) { DoorPiece(p, alongX ? (dz < 0 ? 0f : 180f) : (dx > 0 ? 270f : 90f)); AddDoor(); return; }
             if (dbl)
             {
-                // zwei Flügel, der rechte gespiegelt: zusammen ein ganzes Tor
-                // Scharniere außen, Griffe in der Mitte (wie ein großes Tor)
-                Put(k.Door, p + dirAlong * (k.Door.Width / 2f), yaw, 0.2f); AddDoor();
-                Put(k.Door, p - dirAlong * (k.Door.Width / 2f), yaw + 180f, 0.2f); AddDoor();
+                // zwei Flügel, der zweite gedreht: zusammen ein ganzes Tor, Scharniere außen, Griffe in der Mitte.
+                // Die Seite für den ersten Flügel folgt der Drehung (an Ost-/Westwänden zeigten die Flügel
+                // sonst gespiegelt nach außen).
+                var ax = Quaternion.Euler(0f, yaw, 0f) * Vector3.right;
+                Put(k.Door, p + ax * (k.Door.Width / 2f), yaw, 0.2f); AddDoor();
+                Put(k.Door, p - ax * (k.Door.Width / 2f), yaw + 180f, 0.2f); AddDoor();
             }
             else { Put(k.Door, p, yaw, 0.2f); AddDoor(); }
         }
@@ -1136,6 +1230,7 @@ namespace Breitengrade.Bau
                 mid = b.HasValue ? new Vector3(b.Value.center.x, b.Value.min.y, b.Value.center.z) : Vector3.zero;
                 s_doorCenter[name] = mid;
             }
+            RecordLandmark(Tf(p));
             if (s_dry) return;
             p = Tf(p); yaw = TfYaw(yaw);
             var rot = Quaternion.Euler(0f, yaw, 0f);
@@ -1248,7 +1343,8 @@ namespace Breitengrade.Bau
                 y += Math.Max(1.5f, k.Pillar.Height);
                 Tiles(new Vector3(p.x, y, p.z), w, d, y, k.Floor);
             }
-            Box(new Vector3(p.x, y, p.z), w, d, y, 1, k, door: true, pitched: k.Roof != null, merlons: false, rowsPerLevel: 1, doorSide: doorSide);
+            int rows = Math.Max(1, (int)Math.Round(2.5f / Math.Max(0.5f, k.Wall.Height))); // Holz: 1 Reihe, Kristall: 3
+            Box(new Vector3(p.x, y, p.z), w, d, y, 1, k, door: true, pitched: k.Roof != null, merlons: false, rowsPerLevel: rows, doorSide: doorSide);
             if (!stilts && s_rng.NextDouble() < 0.5) Decor(new[] { "fire_pit", "hearth" }, new Vector3(p.x + (w / 2f + 2.5f), p.y, p.z), 0f);
         }
 
@@ -1319,12 +1415,13 @@ namespace Breitengrade.Bau
                 pitched = false;
                 merlons = false;
             }
+            float gap = DoorGap(k, wall, rows * wall.Height);
             for (int r = 0; r < rows; r++)
             {
                 float y = y0 + r * wall.Height;
                 float frac = (r + 1f) / rows;
                 bool doorRow = door && r * wall.Height < 3.9f;
-                for (int sd = 0; sd < 4; sd++) Side(c, w, d, y, sd, wall, doorRow && sd == doorSide, frac);
+                for (int sd = 0; sd < 4; sd++) Side(c, w, d, y, sd, wall, doorRow && sd == doorSide, frac, gap);
             }
             CornerPosts(c, w, d, y0, rows * wall.Height, k);
             if (door) Door(c, w, d, y0, doorSide, k, rows * wall.Height);
@@ -1362,17 +1459,29 @@ namespace Breitengrade.Bau
                     Put(post, new Vector3(c.x + sx * w / 2f, y0 + y, c.z + sz * d / 2f), 0f, (y + step) / height);
         }
 
+        /// <summary>
+        /// Breite der Türlücke bei schmalen Wandteilen (Kristall, 1 m): so breit wie das Tor bzw. die Tür.
+        /// 0 = ein Wandstück (breite Wandteile, wie bisher).
+        /// </summary>
+        static float DoorGap(Kit k, PieceBox wall, float wallHeight)
+        {
+            if (wall.Width >= 1.9f) return 0f;
+            if (wallHeight < 3.9f || k.Door == null) return 2f;
+            return k.Door.Width * (k.DoubleDoor ? 2f : 1f);
+        }
+
         /// <summary>Eine Wandseite: 0 = Süd, 1 = Nord, 2 = Ost, 3 = West.</summary>
-        static void Side(Vector3 c, float w, float d, float y, int side, PieceBox wall, bool door, float frac)
+        static void Side(Vector3 c, float w, float d, float y, int side, PieceBox wall, bool door, float frac, float gap = 0f)
         {
             bool alongX = side < 2;
             float len = alongX ? w : d;
             int n = Math.Max(1, (int)Math.Round(len / wall.Width));
             float seg = len / n;
+            float oDoor = -len / 2f + seg * (n / 2 + 0.5f); // Mitte der Tür (wie in Door)
             for (int i = 0; i < n; i++)
             {
                 float o = -len / 2f + seg * (i + 0.5f);
-                if (door && i == n / 2) continue;
+                if (door && (gap > 0f ? Math.Abs(o - oDoor) < gap / 2f - 0.01f : i == n / 2)) continue;
                 Vector3 p;
                 switch (side)
                 {
@@ -1461,6 +1570,7 @@ namespace Breitengrade.Bau
 
         static void PutTriangle(PieceBox box, Vector3 p, Vector3 widthDir, Vector3 tallDir)
         {
+            RecordLandmark(Tf(p));
             if (s_dry) return;
             float yaw = Yaw(widthDir);
             if (Vector3.Dot(widthDir * box.TallX, tallDir) < 0f) yaw += 180f;
@@ -1598,6 +1708,7 @@ namespace Breitengrade.Bau
         static void Put(PieceBox box, Vector3 p, float yaw, float heightFrac)
         {
             s_lastPut = null;
+            if (box != null) RecordLandmark(Tf(p));
             if (box == null || s_dry) return;
             p = Tf(p); yaw = TfYaw(yaw);
             if (s_water && Latitude.CoastDistance(p.x, p.z) > -1f) return; // nicht ins Meer bauen
@@ -1609,6 +1720,7 @@ namespace Breitengrade.Bau
 
         static void PutSloped(PieceBox box, Vector3 p, Vector3 riseDir, float heightFrac)
         {
+            if (box != null) RecordLandmark(Tf(p));
             if (box == null || s_dry) return;
             Damage(box.PlaceSloped(Tf(p), TfDir(riseDir)), box.Prefab, heightFrac);
             Occupy(Tf(p));
@@ -1637,6 +1749,7 @@ namespace Breitengrade.Bau
 
         static void Decor(string[] names, Vector3 p, float yaw = 0f)
         {
+            RecordLandmark(Tf(p));
             if (s_dry) return;
             p = Tf(p); yaw = TfYaw(yaw);
             foreach (var n in names)

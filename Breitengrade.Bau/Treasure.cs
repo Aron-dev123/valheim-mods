@@ -21,16 +21,7 @@ namespace Breitengrade.Bau
         const string BossTag = "breitengrade_schluessel";
         const string LockTag = "breitengrade_schloss";
 
-        static readonly Dictionary<int, (string prefab, string key, string name)> Bosses = new Dictionary<int, (string, string, string)>
-        {
-            [Latitude.Meadows] = ("Eikthyr", "BG_Key_Eikthyr", "Eikthyr"),
-            [Latitude.BlackForest] = ("gd_king", "BG_Key_Elder", "der Älteste"),
-            [Latitude.Swamp] = ("Bonemass", "BG_Key_Bonemass", "Bonemass"),
-            [Latitude.Mountain] = ("Dragon", "BG_Key_Moder", "Moder"),
-            [Latitude.Plains] = ("GoblinKing", "BG_Key_Yagluth", "Yagluth"),
-            [Latitude.Mistlands] = ("SeekerQueen", "BG_Key_Queen", "die Königin"),
-            [Latitude.AshLands] = ("Fader", "BG_Key_Fader", "Fader"),
-        };
+        // Welcher Boss in welcher Stadt wacht, steht in der Hauptmod (BossPlacement.BossFor).
 
         /// <summary>Biome in der Reihenfolge des Spiels (Index = Stufe).</summary>
         static readonly int[] BiomeOrder =
@@ -90,9 +81,15 @@ namespace Breitengrade.Bau
                 ("CelestialFeather", 1f), ("BonemawSerpentTooth", 1f), ("Vineberry", 1f), ("VineberrySeeds", 1f),
                 ("Fiddleheadfern", 1f), ("GemstoneRed", 1f), ("GemstoneGreen", 1f), ("GemstoneBlue", 1f), ("Coins", 1f),
             },
+            [Latitude.DeepNorth] = new[]
+            {
+                ("Frostwood", 3f), ("Ice", 2f), ("GoldOre", 3f), ("Gold", 2f), ("MooseHide", 2f), ("MooseSinew", 1f),
+                ("MooseMeat", 1f), ("NornThread", 2f), ("FrostCore", 1f), ("FirConeFrost", 1f), ("SpiceDeepNorth", 1f),
+                ("SharpeningStone", 1f), ("FrozenFuel", 2f), ("Coins", 1f), ("Ruby", 1f), ("GemstoneBlue", 1f),
+            },
         };
 
-        static int LootBiome(int biome) => Loot.ContainsKey(biome) ? biome : biome == Latitude.DeepNorth ? Latitude.Mountain : Latitude.Meadows;
+        static int LootBiome(int biome) => Loot.ContainsKey(biome) ? biome : Latitude.Meadows;
 
         // Stärkste Gegner je Biom (der erste bestimmt die Fraktion: wer nicht dazu passt, fällt weg,
         // sonst kämpfen die Wachen gegeneinander). Nur noch dort, wo es keinen Boss gibt.
@@ -105,11 +102,13 @@ namespace Breitengrade.Bau
             [Latitude.Plains] = new[] { "GoblinBrute", "Goblin", "GoblinShaman", "GoblinArcher", "Lox", "Deathsquito" },
             [Latitude.Mistlands] = new[] { "SeekerBrute", "Seeker", "SeekerSoldier", "Gjall", "Tick" },
             [Latitude.AshLands] = new[] { "Charred_Melee", "Charred_Archer", "Charred_Mage", "Charred_Twitcher", "Morgen", "FallenValkyrie", "Asksvin" },
+            // Tiefer Norden (Hardhome, Thenn): kein Boss, dafür sehr starke Wachen vor der offenen Kammer
+            [Latitude.DeepNorth] = new[] { "JotunWarrior", "JotunWarriorDualWield", "JotunWitch", "TrollFrost", "Greydwarf_Frozen", "Greydwarf_Shaman_Frozen" },
         };
 
         /// <summary>Zu groß für die Säle: stehen vor dem Eingang.</summary>
         static readonly HashSet<string> BigGuards = new HashSet<string>
-            { "Troll", "Abomination", "StoneGolem", "Lox", "Gjall", "Morgen", "FallenValkyrie", "Asksvin", "Hatchling", "Deathsquito" };
+            { "Troll", "Abomination", "StoneGolem", "Lox", "Gjall", "Morgen", "FallenValkyrie", "Asksvin", "Hatchling", "Deathsquito", "TrollFrost" };
 
         sealed class BoxRec
         {
@@ -286,6 +285,30 @@ namespace Breitengrade.Bau
                     for (int k = IZ(z0); k <= IZ(z1 - 0.01f); k++) used[i, k] = true;
             }
 
+            /// <summary>Belegung merken und zurücksetzen (zum Ausprobieren einer Gruppe).</summary>
+            public bool[,] Save() => (bool[,])used.Clone();
+            public void Restore(bool[,] saved) => Array.Copy(saved, used, used.Length);
+
+            /// <summary>Rasterpunkte (wie Spots) um (px, pz) bis zum Abstand reach, die nächsten zuerst.</summary>
+            public List<(float x, float z)> Near(float px, float pz, float reach)
+            {
+                var list = new List<(float x, float z)>();
+                float x0 = -W / 2f, z0 = -D / 2f;
+                int i0 = Math.Max(0, Mathf.FloorToInt((px - reach - x0) / Cell)), i1 = Mathf.CeilToInt((px + reach - x0) / Cell);
+                int k0 = Math.Max(0, Mathf.FloorToInt((pz - reach - z0) / Cell)), k1 = Mathf.CeilToInt((pz + reach - z0) / Cell);
+                for (int k = k0; k <= k1; k++)
+                {
+                    float z = z0 + k * Cell; if (z > D / 2f) break;
+                    for (int i = i0; i <= i1; i++)
+                    {
+                        float x = x0 + i * Cell; if (x > W / 2f) break;
+                        if ((x - px) * (x - px) + (z - pz) * (z - pz) <= reach * reach) list.Add((x, z));
+                    }
+                }
+                list.Sort((a, b) => ((a.x - px) * (a.x - px) + (a.z - pz) * (a.z - pz)).CompareTo((b.x - px) * (b.x - px) + (b.z - pz) * (b.z - pz)));
+                return list;
+            }
+
             public bool Free(float x0, float z0, float x1, float z1, float wall = 0.55f)
             {
                 if (x0 < -W / 2f + wall || x1 > W / 2f - wall || z0 < -D / 2f + wall || z1 > D / 2f - wall) return false;
@@ -316,9 +339,13 @@ namespace Breitengrade.Bau
             var prefab = ZNetScene.instance.GetPrefab(name);
             Bounds? b = null;
             if (prefab != null)
-                foreach (var col in prefab.GetComponentsInChildren<Collider>(true))
+            {
+                var cols = prefab.GetComponentsInChildren<Collider>(true).Where(c => !c.isTrigger).ToList();
+                // einzelne riesige Collider (größer als 5 m) übergehen, wenn es kleinere gibt
+                var small = cols.Where(c => LocalSize(prefab, c) <= 5f).ToList();
+                if (small.Count > 0) cols = small;
+                foreach (var col in cols)
                 {
-                    if (col.isTrigger) continue;
                     Bounds lb;
                     if (col is BoxCollider bc) lb = new Bounds(bc.center, bc.size);
                     else if (col is MeshCollider mc && mc.sharedMesh != null) lb = mc.sharedMesh.bounds;
@@ -332,11 +359,42 @@ namespace Breitengrade.Bau
                         if (b == null) b = new Bounds(lp, Vector3.zero); else { var bb = b.Value; bb.Encapsulate(lp); b = bb; }
                     }
                 }
+            }
+            // Schmelzen, Köhlerei, Raffinerie: vor der Ausgabe Platz lassen (sonst fallen die fertigen Stücke
+            // in die Wand oder in eine Truhe). Die Fläche um den Ausgabepunkt gehört zur Grundfläche.
+            var sm = prefab != null ? prefab.GetComponent<Smelter>() : null;
+            if (b.HasValue && sm != null && sm.m_outputPoint != null)
+            {
+                var op = prefab.transform.InverseTransformPoint(sm.m_outputPoint.position);
+                var bb = b.Value;
+                bb.Encapsulate(new Vector3(op.x - 1.2f, 0f, op.z - 1.2f));
+                bb.Encapsulate(new Vector3(op.x + 1.2f, 0f, op.z + 1.2f));
+                b = bb;
+            }
             f = b.HasValue
-                ? (new Vector3(b.Value.center.x, 0f, b.Value.center.z), Mathf.Clamp(b.Value.size.x, 0.6f, 7f), Mathf.Clamp(b.Value.size.z, 0.6f, 7f))
+                ? (new Vector3(b.Value.center.x, 0f, b.Value.center.z), Mathf.Clamp(b.Value.size.x, 0.6f, 8f), Mathf.Clamp(b.Value.size.z, 0.6f, 8f))
                 : (Vector3.zero, 1.5f, 1.5f);
             s_foot[name] = f;
             return f;
+        }
+
+        /// <summary>Größte waagrechte Ausdehnung eines Colliders im Bauteil (Meter).</summary>
+        static float LocalSize(GameObject prefab, Collider col)
+        {
+            Bounds lb;
+            if (col is BoxCollider bc) lb = new Bounds(bc.center, bc.size);
+            else if (col is MeshCollider mc && mc.sharedMesh != null) lb = mc.sharedMesh.bounds;
+            else if (col is CapsuleCollider cc) lb = new Bounds(cc.center, new Vector3(cc.radius * 2f, cc.height, cc.radius * 2f));
+            else if (col is SphereCollider sc) lb = new Bounds(sc.center, Vector3.one * sc.radius * 2f);
+            else return 0f;
+            Bounds? b = null;
+            for (int i = 0; i < 8; i++)
+            {
+                var corner = new Vector3((i & 1) == 0 ? lb.min.x : lb.max.x, (i & 2) == 0 ? lb.min.y : lb.max.y, (i & 4) == 0 ? lb.min.z : lb.max.z);
+                var lp = prefab.transform.InverseTransformPoint(col.transform.TransformPoint(corner));
+                if (b == null) b = new Bounds(lp, Vector3.zero); else { var bb = b.Value; bb.Encapsulate(lp); b = bb; }
+            }
+            return Math.Max(b.Value.size.x, b.Value.size.z);
         }
 
         static (float sx, float sz) Turned(string name, float frameYaw)
@@ -349,6 +407,7 @@ namespace Breitengrade.Bau
         /// <summary>Bauteil so setzen, dass die Mitte seiner Grundfläche bei (fx, fz) liegt.</summary>
         static ZDO PlaceIn(Room r, string name, float fx, float fz, float frameYaw, float dy = 0f)
         {
+            if (s_sim) return null; // nur Platz ausprobieren
             var f = Footprint(name);
             float yaw = TfYaw(frameYaw + r.YawOff);
             var rot = Quaternion.Euler(0f, yaw, 0f);
@@ -359,12 +418,17 @@ namespace Breitengrade.Bau
         }
 
         /// <summary>Raster-Kandidaten: hinten zuerst, außen vor innen.</summary>
+        static readonly Dictionary<(float, float), List<(float x, float z)>> s_spots = new Dictionary<(float, float), List<(float x, float z)>>();
+
         static IEnumerable<(float x, float z)> Spots(Room r)
         {
+            if (s_spots.TryGetValue((r.W, r.D), out var cached)) return cached;
             var list = new List<(float x, float z)>();
             for (float z = -r.D / 2f; z <= r.D / 2f; z += 0.5f)
                 for (float x = -r.W / 2f; x <= r.W / 2f; x += 0.5f) list.Add((x, z));
-            return list.OrderByDescending(p => p.z).ThenByDescending(p => Math.Abs(p.x));
+            cached = list.OrderByDescending(p => p.z).ThenByDescending(p => Math.Abs(p.x)).ToList();
+            s_spots[(r.W, r.D)] = cached;
+            return cached;
         }
 
         static bool FindSpot(Room r, float sx, float sz, float margin, IEnumerable<(float x, float z)> cands,
@@ -392,7 +456,34 @@ namespace Breitengrade.Bau
         }
 
         static List<Station> s_stationRoots;
-        static readonly HashSet<string> SkipStations = new HashSet<string> { "piece_windmill" };
+        static Dictionary<string, int> s_pieceTier;
+
+        /// <summary>
+        /// Feste Stufen (Index in BiomeOrder) für Werkbänke, bei denen die Zutaten täuschen:
+        /// den Kunsthandwerkstisch baut man mit Moders Drachentränen, nutzt ihn aber erst ab der Ebene.
+        /// </summary>
+        static readonly Dictionary<string, int> StationTierOverride = new Dictionary<string, int>
+        {
+            ["piece_artisanstation"] = 4,
+            ["blastfurnace"] = 4, // Schwarzmetall gibt es erst in der Ebene
+        };
+
+        /// <summary>Stufe eines Bauteils aus seinen Zutaten (wie bei den Werkbänken), 0 ohne Zutaten.</summary>
+        static int PieceTier(string name)
+        {
+            if (s_pieceTier == null) Stations();
+            var piece = ZNetScene.instance.GetPrefab(name)?.GetComponent<Piece>();
+            if (piece == null || s_pieceTier == null) return 0;
+            int tier = 0;
+            foreach (var req in piece.m_resources)
+            {
+                string n = req?.m_resItem != null ? req.m_resItem.gameObject.name : null;
+                if (n == null) continue;
+                tier = Math.Max(tier, s_pieceTier.TryGetValue(n, out int t) ? t : BiomeOrder.Length - 1);
+            }
+            return tier;
+        }
+        static readonly HashSet<string> SkipStations = new HashSet<string> { "windmill", "piece_windmill" };
 
         // Zutaten, die in keiner Beuteliste stehen (Boss-Beute, Händler, Zwischenprodukte)
         static readonly Dictionary<string, int> ExtraTier = new Dictionary<string, int>
@@ -401,6 +492,7 @@ namespace Breitengrade.Bau
             ["IronNails"] = 2, ["CryptKey"] = 2, ["Wishbone"] = 2, ["DragonTear"] = 3, ["DragonEgg"] = 3,
             ["YagluthDrop"] = 4, ["TrophyGoblinKing"] = 4, ["QueenDrop"] = 5, ["MechanicalSpring"] = 5, ["DvergrNeedle"] = 5,
             ["Iolite"] = 5, ["CharredCogwheel"] = 6, ["Bell"] = 6, ["BellFragment"] = 6, ["FaderDrop"] = 6, ["Flametal"] = 6,
+            ["TrophySkeleton"] = 1, ["TrophyAsksvin"] = 6, ["TrophyFrostKing"] = 7, ["CrownJewel"] = 7,
         };
 
         /// <summary>Alle Werkbänke des Hammers (Werkbänke, Ausbauten, Öfen, Kochstellen) mit ihrem Biom.</summary>
@@ -415,6 +507,7 @@ namespace Breitengrade.Bau
             var all = new Dictionary<string, Station>();
             var parentOf = new Dictionary<string, string>();
             var unknown = new HashSet<string>();
+            var needs = new Dictionary<string, string>();
             if (table != null)
                 foreach (var go in table.m_pieces)
                 {
@@ -431,8 +524,10 @@ namespace Breitengrade.Bau
                         string n = req?.m_resItem != null ? req.m_resItem.gameObject.name : null;
                         if (n == null) continue;
                         if (tierOf.TryGetValue(n, out int t)) tier = Math.Max(tier, t);
-                        else unknown.Add(n);
+                        else { unknown.Add(n); tier = BiomeOrder.Length - 1; } // unbekannt: erst im letzten Biom
                     }
+                    // an welcher Werkbank man es baut (Ofen, Spinnrad: Kunsthandwerkstisch)
+                    if (piece.m_craftingStation != null) needs[go.name] = piece.m_craftingStation.gameObject.name;
                     var st = new Station
                     {
                         Name = go.name, Tier = tier,
@@ -442,6 +537,14 @@ namespace Breitengrade.Bau
                     all[go.name] = st;
                     if (ext != null && ext.m_craftingStation != null) parentOf[go.name] = ext.m_craftingStation.gameObject.name;
                 }
+            // Stufe = höchste aus Zutaten, Sonderregeln und der Werkbank, an der man baut (auch über mehrere Stufen)
+            foreach (var kv in StationTierOverride)
+                if (all.TryGetValue(kv.Key, out var o)) o.Tier = Math.Max(o.Tier, kv.Value);
+            for (int pass = 0; pass < 4; pass++)
+                foreach (var st in all.Values)
+                    if (needs.TryGetValue(st.Name, out var need) && all.TryGetValue(need, out var ns) && ns.Tier > st.Tier)
+                        st.Tier = ns.Tier;
+            s_pieceTier = tierOf;
             var roots = new List<Station>();
             foreach (var st in all.Values)
             {
@@ -456,38 +559,83 @@ namespace Breitengrade.Bau
             s_stationRoots = roots.OrderBy(r => r.Tier).ThenBy(r => r.Name).ToList();
             Plugin.Log.LogInfo("[Bau] Werkbänke nach Biom: " + string.Join(" | ", Enumerable.Range(0, BiomeOrder.Length).Select(t =>
                 $"{t}: " + string.Join(", ", all.Values.Where(s => s.Tier == t).Select(s => s.Name + (s.Fire ? "*" : ""))))));
-            if (unknown.Count > 0) Plugin.Log.LogInfo("[Bau] Werkbänke, unbekannte Zutaten (zählen wie Wiesen): " + string.Join(", ", unknown));
+            Plugin.Log.LogInfo("[Bau] Ausbauten (Grundfläche, Reichweite): " + string.Join(" | ", roots.Where(r => r.Ext.Count > 0).Select(r =>
+                $"{r.Name} {Footprint(r.Name).sx:0.0}×{Footprint(r.Name).sz:0.0}: " + string.Join(", ", r.Ext.Select(e => $"{e.Name} {Footprint(e.Name).sx:0.0}×{Footprint(e.Name).sz:0.0} r{e.MaxDist:0.0}")))));
+            if (unknown.Count > 0) Plugin.Log.LogInfo("[Bau] Werkbänke, unbekannte Zutaten (zählen wie Tiefer Norden): " + string.Join(", ", unknown));
             return s_stationRoots;
         }
 
-        /// <summary>Alle Werkbänke bis zur Stufe des Bioms: die des Bioms zuerst, dann rückwärts.</summary>
+        /// <summary>Alle Werkbänke bis zur Stufe des Bioms, voll ausgebaut: die Grundwerkbänke zuerst.</summary>
         static void PlaceStations(Room r, int tier, Func<float, float, float, float, bool> ok)
         {
             const float yaw = 180f; // zur Tür hin
-            var groups = Stations().Where(s => s.Tier <= tier).OrderByDescending(s => s.Tier)
+            var groups = Stations().Where(s => s.Tier <= tier).OrderBy(s => s.Tier)
                                    .ThenByDescending(s => Footprint(s.Name).sx * Footprint(s.Name).sz).ToList();
             foreach (var st in groups)
             {
-                var (sx, sz) = Turned(st.Name, yaw);
-                if (!FindSpot(r, sx, sz, 0.35f, Spots(r), ok, out float fx, out float fz) &&
-                    !FindSpot(r, sx, sz, 0.15f, Spots(r), null, out fx, out fz))
+                // Ausbauten: die großen zuerst, sie brauchen den meisten Platz in Reichweite
+                var exts = st.Ext.Where(e => e.Tier <= tier)
+                                 .OrderByDescending(e => Footprint(e.Name).sx * Footprint(e.Name).sz).ToList();
+                // erst mit Abstand und abseits des Gangs, dann enger; jeweils so, dass alle Ausbauten passen
+                if (!TryGroup(r, st, exts, 0.35f, ok, true, out var spots) &&
+                    !TryGroup(r, st, exts, 0.15f, null, true, out spots) &&
+                    !TryGroup(r, st, exts, 0.15f, null, false, out spots))
                 {
                     s_noRoom.Add(st.Name);
                     continue;
                 }
+                var (fx, fz) = spots[0];
                 if (st.Fire) PlaceIn(r, "fire_pit", fx, fz, 0f);
                 if (PlaceIn(r, st.Name, fx, fz, yaw) != null) s_stations++;
-                float px = fx, pz = fz;
-                foreach (var e in st.Ext.Where(e => e.Tier <= tier))
+                for (int i = 0; i < exts.Count; i++)
                 {
-                    var (ex, ez) = Turned(e.Name, yaw);
-                    float reach = Math.Max(1.5f, e.MaxDist - 0.6f);
-                    var near = Spots(r).Where(p => (p.x - px) * (p.x - px) + (p.z - pz) * (p.z - pz) <= reach * reach)
-                                       .OrderBy(p => (p.x - px) * (p.x - px) + (p.z - pz) * (p.z - pz));
-                    if (!FindSpot(r, ex, ez, 0.15f, near, null, out float qx, out float qz)) { s_noRoom.Add(e.Name); continue; }
-                    if (PlaceIn(r, e.Name, qx, qz, yaw) != null) s_stations++;
+                    var p = spots[i + 1];
+                    if (float.IsNaN(p.x)) { s_noRoom.Add(exts[i].Name); continue; }
+                    if (PlaceIn(r, exts[i].Name, p.x, p.z, yaw) != null) s_stations++;
                 }
             }
+        }
+
+        /// <summary>
+        /// Platz für eine Werkbank samt Ausbauten in deren Reichweite suchen. spots[0] = Werkbank,
+        /// spots[i+1] = Ausbau i (NaN, wenn er nicht passt; nur bei all = false möglich).
+        /// </summary>
+        static bool TryGroup(Room r, Station st, List<Station> exts, float margin,
+                             Func<float, float, float, float, bool> ok, bool all, out List<(float x, float z)> spots)
+        {
+            const float yaw = 180f;
+            var (sx, sz) = Turned(st.Name, yaw);
+            spots = null;
+            int tries = 0;
+            foreach (var (x, z) in Spots(r))
+            {
+                float x0 = x - sx / 2f - margin, x1 = x + sx / 2f + margin, z0 = z - sz / 2f - margin, z1 = z + sz / 2f + margin;
+                if (!r.Free(x0, z0, x1, z1, 0.55f - margin)) continue;
+                if (ok != null && !ok(x0, z0, x1, z1)) continue;
+                if (exts.Count > 0 && ++tries > 250) return false; // Ausbauten passen hier nirgends
+                var saved = exts.Count > 0 ? r.Save() : null;
+                // Werkbank erst ohne Rand belegen: Ausbauten dürfen direkt anliegen
+                r.Block(x - sx / 2f, z - sz / 2f, x + sx / 2f, z + sz / 2f);
+                var res = new List<(float x, float z)> { (x, z) };
+                bool good = true;
+                // Ursprung der Werkbank (das Spiel misst die Reichweite von Ursprung zu Ursprung)
+                var mp = Footprint(st.Name).mid;
+                float ox = x + mp.x, oz = z + mp.z; // Drehung 180°: Ursprung = Mitte + mid
+                foreach (var e in exts)
+                {
+                    var (ex, ez) = Turned(e.Name, yaw);
+                    var me = Footprint(e.Name).mid;
+                    float reach = Math.Max(0.8f, e.MaxDist - 0.3f);
+                    if (FindSpot(r, ex, ez, 0.05f, r.Near(ox - me.x, oz - me.z, reach), null, out float qx, out float qz)) res.Add((qx, qz));
+                    else if (all) { good = false; break; }
+                    else res.Add((float.NaN, float.NaN));
+                }
+                if (!good) { r.Restore(saved); continue; }
+                r.Block(x0, z0, x1, z1); // jetzt der Rand zum Laufen
+                spots = res;
+                return true;
+            }
+            return false;
         }
 
         // ---------------------------------------------------------------- Beute
@@ -529,18 +677,28 @@ namespace Breitengrade.Bau
 
         // ---------------------------------------------------------------- Schatzkammer
 
+        /// <summary>Nur Platz ausprobieren (Größe des Schatzhauses berechnen), nichts bauen.</summary>
+        static bool s_sim;
+
+        static readonly string[] CoinDecor = { "treasure_pile", "treasure_stack" };
+        static readonly string[] BarDecor = { "bar_iron_stack", "bar_silver_stack", "bar_gold_stack" };
+
         /// <summary>
-        /// Schatz in einem Raum (Mitte c, Größe w×d, Boden y, Tür auf Seite doorSide). Der Hauptraum bekommt
-        /// zusätzlich die Truhen der früheren Biome, die Werkbänke und den Boss vor der Tür.
+        /// Schatz in einem Raum (Mitte c, Größe w×d, Boden y, Tür auf Seite doorSide): Truhen des Bioms und
+        /// aller früheren, alle Werkbänke bis zu diesem Biom (voll ausgebaut), Goldhaufen, der Wegweiser zum
+        /// nächsten Boss. Vor der Tür wacht der Boss, sein Schlüssel öffnet die Tür. Ohne Boss (Hardhome,
+        /// Thenn) bleibt die Tür offen und starke Wachen stehen drinnen und davor.
+        /// Mit s_sim wird nur ausprobiert, ob alles Platz hat (s_noRoom bleibt leer).
         /// </summary>
         static void Treasure(Vector3 c, float w, float d, float y, int doorSide, bool main, BoxRec rec, HallKind? hall)
         {
-            if (s_dry || ZNetScene.instance == null || ObjectDB.instance == null) return;
-            s_rooms++;
+            if ((s_dry && !s_sim) || ZNetScene.instance == null || ObjectDB.instance == null) return;
+            if (!s_sim) s_rooms++;
             int biome = LootBiome(s_biome);
             int tier = Tier(s_biome);
-            var rng = new System.Random(s_rng.Next());
-            bool hasBoss = Bosses.TryGetValue(s_biome, out var boss) && ZNetScene.instance.GetPrefab(boss.prefab) != null;
+            var rng = new System.Random(CityBuilder.Seed(s_plan) ^ 0x51A7); // gleich beim Ausprobieren und Bauen
+            var boss = BossPlacement.BossFor(s_plan.Name);
+            bool hasBoss = boss != null && ZNetScene.instance.GetPrefab(boss.Prefab) != null;
             var r = new Room(c, w, d, y, doorSide);
 
             // ---- frei halten: Eingang, Gang zur Mitte, Podest, Kamin, bemalter Tisch
@@ -553,6 +711,19 @@ namespace Breitengrade.Bau
                 if (hall.Value == HallKind.PaintedTable) r.Block(-3.4f, -1.9f, 3.4f, 1.9f);
             }
             Func<float, float, float, float, bool> notAisle = (x0, z0, x1, z1) => x1 <= -0.8f || x0 >= 0.8f;
+
+            // ---- Wegweiser zum nächsten Boss: hinten in der Mitte, gegenüber der Tür
+            var next = boss != null ? BossPlacement.Next(boss) : null;
+            // Name wie BossPlacement.StoneName (hier nachgebaut, damit das Modul auch mit älterer Haupt-DLL lädt)
+            string stoneName = next?.Vegvisir != null ? "BG_Wegstein_" + next.Key.Replace("BG_Key_", "") : null;
+            string stone = stoneName != null && ZNetScene.instance.GetPrefab(stoneName) != null ? stoneName : null;
+            if (main && stone != null)
+            {
+                var (vx, vz) = Turned(stone, 180f);
+                var back = Spots(r).OrderByDescending(q => q.z).ThenBy(q => Math.Abs(q.x));
+                if (FindSpot(r, vx, vz, 0.6f, back, null, out float fx, out float fz)) PlaceIn(r, stone, fx, fz, 180f);
+                else s_noRoom.Add(stone);
+            }
 
             // ---- Truhen: das eigene Biom (alles), im Hauptraum dazu je eine Truhe der früheren Biome
             var chests = new List<(string title, List<ItemDrop.ItemData> items, bool single)>();
@@ -569,16 +740,16 @@ namespace Breitengrade.Bau
             var cont = chestName != null ? ZNetScene.instance.GetPrefab(chestName).GetComponent<Container>() : null;
             if (cont != null)
             {
-                int cw = cont.m_width, ch = cont.m_height, cap = cw * ch;
+                int cw = cont.m_width, ch = cont.m_height;
                 var access = new List<(float x0, float z0, float x1, float z1)>();
                 foreach (var (title, items, single) in chests)
                 {
-                    int next = 0;
-                    while (next < items.Count)
+                    int next2 = 0;
+                    while (next2 < items.Count)
                     {
                         if (!PlaceChest(r, chestName, main, out float fx, out float fz, out float yaw, access)) { s_noRoom.Add("Truhe " + title); break; }
                         var inv = new Inventory(title, null, cw, ch);
-                        while (next < items.Count && inv.AddItem(items[next])) next++;
+                        while (next2 < items.Count && inv.AddItem(items[next2])) next2++;
                         var zdo = PlaceIn(r, chestName, fx, fz, yaw);
                         if (zdo != null)
                         {
@@ -598,25 +769,51 @@ namespace Breitengrade.Bau
             // ---- Werkbänke (nur im Hauptraum)
             if (main) PlaceStations(r, tier, notAisle);
 
-            // ---- Schloss und Boss, ohne Boss die alten Wachen
+            // ---- Münzhaufen in freien Ecken (Schmuck, nicht nötig). Barrenstapel nur, wenn ihr Metall zum
+            //      Biom der Stadt oder darunter gehört (man kann sie abbauen und bekäme sonst Metall zu früh).
+            if (main)
+            {
+                var coins = CoinDecor.Where(n => ZNetScene.instance.GetPrefab(n) != null).ToList();
+                var bars = BarDecor.Where(n => ZNetScene.instance.GetPrefab(n) != null && PieceTier(n) <= tier).ToList();
+                var decor = new List<string>();
+                for (int i = 0; i < 14 && coins.Count > 0; i++) decor.Add(coins[i % coins.Count]);
+                foreach (var b in bars) { decor.Insert(Math.Min(decor.Count, 2 + decor.Count / 3), b); }
+                for (int i = 0; i < decor.Count; i++)
+                {
+                    string n = decor[i];
+                    var (sx, sz) = Turned(n, 0f);
+                    if (FindSpot(r, Math.Min(sx, 2.5f), Math.Min(sz, 2.5f), 0.2f, Spots(r), notAisle, out float fx, out float fz))
+                        PlaceIn(r, n, fx, fz, (float)rng.NextDouble() * 360f);
+                }
+            }
+            if (s_sim) return;
+
+            // ---- Schloss und Boss, ohne Boss die Wachen
             if (hasBoss)
             {
                 if (rec != null)
-                    foreach (var door in rec.Doors) { door.Set(LockTag, boss.key); s_locked++; }
+                    foreach (var door in rec.Doors) { door.Set(LockTag, boss.Key); s_locked++; }
                 if (main)
                 {
-                    s_bossName = boss.name;
+                    s_bossName = boss.Name;
                     s_bossDefeated = BossProgress.IsDefeated(s_plan.Name);
                     if (!s_bossDefeated)
                     {
-                        var p = RoomPoint(r, 0f, -r.D / 2f - 8f);
-                        p.y = Math.Max(p.y, WorldGenerator.instance.GetHeight(p.x, p.z)) + (boss.prefab == "Dragon" ? 4f : 0.5f);
-                        var zdo = SpawnGuard(boss.prefab, p, 1, rng);
-                        zdo?.Set(BossTag, boss.key);
+                        float ahead = boss.Prefab == "FrozenKing" ? 12f : 8f;
+                        var p = RoomPoint(r, 0f, -r.D / 2f - ahead);
+                        // steht dort schon etwas (Bau, Deko), weiter hinaus oder seitlich ausweichen
+                        foreach (var (ox, oz) in new[] { (0f, 0f), (0f, -3f), (0f, -6f), (-5f, -2f), (5f, -2f), (-5f, -6f), (5f, -6f), (0f, -10f) })
+                        {
+                            var q = RoomPoint(r, ox, -r.D / 2f - ahead + oz);
+                            if (!Occupied(q, 2.5f)) { p = q; break; }
+                        }
+                        p.y = Math.Max(p.y, WorldGenerator.instance.GetHeight(p.x, p.z)) + (boss.Prefab == "Dragon" ? 4f : 0.5f);
+                        var zdo = SpawnGuard(boss.Prefab, p, 1, rng);
+                        zdo?.Set(BossTag, boss.Key);
                     }
                 }
             }
-            else if (Guards.TryGetValue(biome, out var names)) OldGuards(r, names, rng);
+            else if (Guards.TryGetValue(biome, out var names)) OldGuards(r, names, rng, biome == Latitude.DeepNorth ? 3 : 0);
 
             // ---- gut sichtbar: zwei Feuerschalen vor der Tür der Schatzkammer
             if (main && rec != null && rec.Doors.Count > 0) EntranceFires(rec);
@@ -646,14 +843,15 @@ namespace Breitengrade.Bau
         /// </summary>
         static void ForgetOldBoss(CityBuilder.Plan plan, bool wasBuilt)
         {
-            if (!Bosses.TryGetValue(Planetos.Places.First(p => p.name == plan.Name).biome, out var boss)) return;
+            var boss = BossPlacement.BossFor(plan.Name);
+            if (boss == null) return;
             var dict = HarmonyLib.Traverse.Create(ZDOMan.instance).Field("m_objectsByID").GetValue<IDictionary<ZDOID, ZDO>>();
             if (dict == null) return;
             float r = plan.R + 400f;
             long me = ZDOMan.GetSessionID();
             var found = dict.Values.Where(z =>
             {
-                if (z.GetString(BossTag) != boss.key) return false;
+                if (z.GetString(BossTag) != boss.Key) return false;
                 var pos = z.GetPosition();
                 float dx = pos.x - plan.X, dz = pos.z - plan.Z;
                 if (dx * dx + dz * dz > r * r) return false;
@@ -673,10 +871,10 @@ namespace Breitengrade.Bau
         }
 
         static string BiomeTitle(int b) =>
-            b == Latitude.Meadows ? "Schatz der Wiesen" : b == Latitude.BlackForest ? "Schatz des Schwarzwalds" :
-            b == Latitude.Swamp ? "Schatz des Sumpfs" : b == Latitude.Mountain ? "Schatz der Berge" :
-            b == Latitude.Plains ? "Schatz der Ebenen" : b == Latitude.Mistlands ? "Schatz der Nebellande" :
-            b == Latitude.AshLands ? "Schatz der Aschlande" : "Schatz des Nordens";
+            b == Latitude.Meadows ? "Treasure of the Meadows" : b == Latitude.BlackForest ? "Treasure of the Black Forest" :
+            b == Latitude.Swamp ? "Treasure of the Swamp" : b == Latitude.Mountain ? "Treasure of the Mountains" :
+            b == Latitude.Plains ? "Treasure of the Plains" : b == Latitude.Mistlands ? "Treasure of the Mistlands" :
+            b == Latitude.AshLands ? "Treasure of the Ashlands" : "Treasure of the Deep North";
 
         /// <summary>Platz für eine Truhe: an den Seitenwänden, dann hinten, dann vorne, zuletzt irgendwo im Raum.</summary>
         static bool PlaceChest(Room r, string chest, bool main, out float fx, out float fz, out float yaw,
@@ -713,8 +911,8 @@ namespace Breitengrade.Bau
             return false;
         }
 
-        /// <summary>Ohne Boss (Tiefer Norden): fünf Wachen im Raum, zwei große vor dem Eingang.</summary>
-        static void OldGuards(Room r, string[] names, System.Random rng)
+        /// <summary>Ohne Boss (Tiefer Norden): fünf Wachen im Raum, zwei große vor dem Eingang. level 0 = zufällig.</summary>
+        static void OldGuards(Room r, string[] names, System.Random rng, int level = 0)
         {
             var avail = names.Where(n => ZNetScene.instance.GetPrefab(n)?.GetComponent<Character>() != null).ToList();
             if (avail.Count == 0) return;
@@ -728,14 +926,14 @@ namespace Breitengrade.Bau
                 string n = i < 2 ? small[0] : small[rng.Next(small.Count)];
                 float lx = (float)(rng.NextDouble() - 0.5) * Math.Max(1f, r.W - 5f);
                 float lz = (float)(rng.NextDouble() - 0.5) * Math.Max(1f, r.D - 7f) - 1f;
-                SpawnGuard(n, RoomPoint(r, lx, lz, 0.3f), RollLevel(rng), rng);
+                SpawnGuard(n, RoomPoint(r, lx, lz, 0.3f), level > 0 ? level : RollLevel(rng), rng);
             }
             var outside = big.Count > 0 ? big : small;
             for (int i = 0; i < 2; i++)
             {
                 var p = RoomPoint(r, i == 0 ? -3f : 3f, -r.D / 2f - 4.5f);
                 p.y = Math.Max(p.y, WorldGenerator.instance.GetHeight(p.x, p.z)) + 0.3f;
-                SpawnGuard(outside[rng.Next(outside.Count)], p, RollLevel(rng), rng);
+                SpawnGuard(outside[rng.Next(outside.Count)], p, level > 0 ? level : RollLevel(rng), rng);
             }
         }
 

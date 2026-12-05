@@ -22,6 +22,7 @@ namespace Breitengrade
     ///   tp Stadt | tp x z          hinreisen
     ///   teile                      alle Bauteile mit Maßen nach teile.txt
     ///   staedte                    Lage und Größe aller Städte nach staedte.txt
+    ///   intro                      Planetos-Intro zeigen und jede Folie fotografieren
     /// </summary>
     public static class RemoteControl
     {
@@ -74,6 +75,7 @@ namespace Breitengrade
                         case "tp": job = Travel(arg); break;
                         case "teile": DumpPieces(); break;
                         case "staedte": DumpCities(); break;
+                        case "intro": job = IntroShots(); break;
                         default: Say($"FEHLER unbekannter Befehl: {line}"); break;
                     }
                 }
@@ -83,6 +85,26 @@ namespace Breitengrade
             Say($"FERTIG {DateTime.Now:HH:mm:ss}");
             try { File.WriteAllText(AnswerFile, s_answer.ToString()); } catch { }
             s_busy = false;
+        }
+
+        /// <summary>Intro öffnen, jede Folie fotografieren (mit Oberfläche), wieder schließen.</summary>
+        static IEnumerator IntroShots()
+        {
+            PlanetosIntro.Show();
+            try
+            {
+                for (int i = 0; i < PlanetosIntro.PageCount; i++)
+                {
+                    PlanetosIntro.GoTo(i);
+                    yield return new WaitForSecondsRealtime(0.8f);
+                    string file = Path.Combine(PhotoTour.Folder, $"intro_seite_{i + 1}.png");
+                    ScreenCapture.CaptureScreenshot(file);
+                    yield return new WaitForEndOfFrame();
+                    yield return new WaitForSecondsRealtime(0.3f);
+                    Say($"BILD {file}");
+                }
+            }
+            finally { PlanetosIntro.Close(); }
         }
 
         static CityBuilder.Plan Find(string name) =>
